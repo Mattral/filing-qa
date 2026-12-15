@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `FILING_QA_PROFILE` presets `local`, `quality` and `server`, with install extras `filing-qa[local]`
+  (~33 MB download) and `filing-qa[quality]`. A preset fills only the settings that are not set
+  explicitly. `local` runs with a local OpenAI-compatible server such as Ollama and no API key.
+- `VISION_CONFIG__ENABLED` to turn off vision calls; off in the `local` and `quality` presets.
 - `VECTOR_STORE_CONFIG__QDRANT_PATH`: Qdrant local mode, a folder on disk with no server (one
   process). Covered by the real round-trip test, including reading data back after a restart.
 - `PDF_PARSING_CONFIG__PRIMARY_PARSER=pypdf`: a parser with no extra dependencies (text layer only,

@@ -75,6 +75,9 @@ observability = [
     "opentelemetry-sdk>=1.24",
     "opentelemetry-exporter-otlp-proto-grpc>=1.24",
 ]
+# Install sets for FILING_QA_PROFILE (see PROFILE_PRESETS in src/filing_qa/config.py).
+local = ["filing-qa[qdrant]"]
+quality = ["filing-qa[qdrant,parsing,local-models]"]
 all = [
     "filing-qa[api,qdrant,pgvector,parsing,docling,local-models,cohere,pii,connectors,agentic,eval,observability]",
 ]
@@ -118,6 +121,7 @@ default-groups = ["dev"]
 conflicts = [
     [{ extra = "deeplake" }, { extra = "parsing" }],
     [{ extra = "deeplake" }, { extra = "all" }],
+    [{ extra = "deeplake" }, { extra = "quality" }],
 ]
 
 # CPU-only torch on Linux keeps the image and CI downloads small.

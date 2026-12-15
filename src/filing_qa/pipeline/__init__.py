@@ -295,7 +295,8 @@ class RAGPipeline:
                 )
             pipeline = cls(
                 parser=kwargs.get("parser"),
-                vision_describer=kwargs.get("vision_describer") or build_vision_describer(),
+                vision_describer=kwargs.get("vision_describer")
+                or (build_vision_describer() if cfg.vision_config.enabled else None),
                 embedder=embedder,
                 vector_store=vector_store,
                 retriever=retriever,

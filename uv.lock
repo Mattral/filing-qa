@@ -3,28 +3,28 @@ revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 conflicts = [[
@@ -33,6 +33,9 @@ conflicts = [[
 ], [
     { package = "filing-qa", extra = "all" },
     { package = "filing-qa", extra = "deeplake" },
+], [
+    { package = "filing-qa", extra = "deeplake" },
+    { package = "filing-qa", extra = "quality" },
 ]]
 
 [[package]]
@@ -60,8 +63,8 @@ name = "aioboto3"
 version = "15.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "aiobotocore", extra = ["boto3"], marker = "(sys_platform != 'win32' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "aiofiles", marker = "sys_platform != 'win32'" },
+    { name = "aiobotocore", extra = ["boto3"], marker = "extra == 'extra-9-filing-qa-deeplake'" },
+    { name = "aiofiles" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a2/01/92e9ab00f36e2899315f49eefcd5b4685fbb19016c7f19a9edf06da80bb0/aioboto3-15.5.0.tar.gz", hash = "sha256:ea8d8787d315594842fbfcf2c4dce3bac2ad61be275bc8584b2ce9a3402a6979", size = 255069, upload-time = "2025-10-30T13:37:16.122Z" }
 wheels = [
@@ -73,13 +76,13 @@ name = "aiobotocore"
 version = "2.25.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "aiohttp", marker = "sys_platform != 'win32'" },
-    { name = "aioitertools", marker = "sys_platform != 'win32'" },
-    { name = "botocore", marker = "sys_platform != 'win32'" },
-    { name = "jmespath", marker = "sys_platform != 'win32'" },
-    { name = "multidict", marker = "sys_platform != 'win32'" },
-    { name = "python-dateutil", marker = "sys_platform != 'win32'" },
-    { name = "wrapt", version = "1.17.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "aiohttp" },
+    { name = "aioitertools" },
+    { name = "botocore" },
+    { name = "jmespath" },
+    { name = "multidict" },
+    { name = "python-dateutil" },
+    { name = "wrapt", version = "1.17.3", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/62/94/2e4ec48cf1abb89971cb2612d86f979a6240520f0a659b53a43116d344dc/aiobotocore-2.25.1.tar.gz", hash = "sha256:ea9be739bfd7ece8864f072ec99bb9ed5c7e78ebb2b0b15f29781fbe02daedbc", size = 120560, upload-time = "2025-10-28T22:33:21.787Z" }
 wheels = [
@@ -88,7 +91,7 @@ wheels = [
 
 [package.optional-dependencies]
 boto3 = [
-    { name = "boto3", marker = "sys_platform != 'win32'" },
+    { name = "boto3" },
 ]
 
 [[package]]
@@ -1126,10 +1129,10 @@ version = "1.3.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -1216,17 +1219,17 @@ version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
@@ -1623,8 +1626,8 @@ dependencies = [
     { name = "humbug" },
     { name = "lz4" },
     { name = "nest-asyncio", marker = "sys_platform != 'win32'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "pathos" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" } },
     { name = "pydantic" },
@@ -1698,7 +1701,7 @@ dependencies = [
     { name = "latex2mathml" },
     { name = "pandas" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-deeplake'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
@@ -1732,7 +1735,7 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-deeplake'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "safetensors", extra = ["torch"] },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
@@ -1752,7 +1755,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docling-core" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-deeplake'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "pydantic" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
 ]
@@ -1821,7 +1824,7 @@ standard = [
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "openpyxl" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-deeplake'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "polyfactory" },
     { name = "pylatexenc" },
     { name = "pypdfium2" },
@@ -1850,10 +1853,10 @@ dependencies = [
     { name = "omegaconf", marker = "python_full_version >= '3.14'" },
     { name = "pycocotools", marker = "python_full_version >= '3.14'" },
     { name = "timm", marker = "python_full_version >= '3.14'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.14' and sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.14' and sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.14' and sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.14' and sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0e/c3/12d45167ec36f7f9a5ed80bc2128392b3f6207f760d437287d32a0e43f41/effdet-0.4.1.tar.gz", hash = "sha256:ac5589fd304a5650c201986b2ef5f8e10c111093a71b1c49fa6b8817710812b5", size = 110134, upload-time = "2023-05-21T22:18:01.039Z" }
 wheels = [
@@ -1982,7 +1985,7 @@ dependencies = [
     { name = "psutil" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
-    { name = "pypdf", version = "6.21.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "pypdf", version = "6.21.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "pypdf", version = "7.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14' or extra == 'extra-9-filing-qa-deeplake'" },
     { name = "pyyaml" },
     { name = "redis", extra = ["hiredis"] },
@@ -2016,13 +2019,13 @@ all = [
     { name = "qdrant-client" },
     { name = "ragas" },
     { name = "sentence-transformers" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "unstructured", version = "0.18.32", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "unstructured", version = "0.27.37", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "unstructured", version = "0.18.32", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "unstructured", version = "0.27.37", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "uvicorn", extra = ["standard"], marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
 ]
 api = [
     { name = "fastapi" },
@@ -2039,8 +2042,8 @@ connectors = [
 ]
 deeplake = [
     { name = "deeplake" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 docling = [
     { name = "docling" },
@@ -2052,6 +2055,9 @@ docling = [
 eval = [
     { name = "datasets" },
     { name = "ragas" },
+]
+local = [
+    { name = "qdrant-client" },
 ]
 local-models = [
     { name = "sentence-transformers" },
@@ -2066,12 +2072,12 @@ observability = [
 parsing = [
     { name = "pandas" },
     { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "unstructured", version = "0.18.32", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version >= '3.14' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "unstructured", version = "0.27.37", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version < '3.14' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "unstructured", version = "0.18.32", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version >= '3.14' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "unstructured", version = "0.27.37", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version < '3.14' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 pgvector = [
     { name = "asyncpg" },
@@ -2082,6 +2088,18 @@ pii = [
 ]
 qdrant = [
     { name = "qdrant-client" },
+]
+quality = [
+    { name = "pandas" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "qdrant-client" },
+    { name = "sentence-transformers" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "unstructured", version = "0.18.32", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "unstructured", version = "0.27.37", source = { registry = "https://pypi.org/simple" }, extra = ["pdf"], marker = "(python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 
 [package.dev-dependencies]
@@ -2130,6 +2148,8 @@ requires-dist = [
     { name = "docling", marker = "extra == 'docling'", specifier = ">=2.0" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
     { name = "filing-qa", extras = ["api", "qdrant", "pgvector", "parsing", "docling", "local-models", "cohere", "pii", "connectors", "agentic", "eval", "observability"], marker = "extra == 'all'" },
+    { name = "filing-qa", extras = ["qdrant"], marker = "extra == 'local'" },
+    { name = "filing-qa", extras = ["qdrant", "parsing", "local-models"], marker = "extra == 'quality'" },
     { name = "google-cloud-storage", marker = "extra == 'connectors'", specifier = ">=2.16" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "langgraph", marker = "extra == 'agentic'", specifier = ">=0.2" },
@@ -2169,7 +2189,7 @@ requires-dist = [
     { name = "unstructured", extras = ["pdf"], marker = "python_full_version < '3.14' and extra == 'parsing'", specifier = ">=0.27" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'api'", specifier = ">=0.30" },
 ]
-provides-extras = ["api", "deeplake", "qdrant", "pgvector", "parsing", "docling", "local-models", "cohere", "pii", "connectors", "agentic", "eval", "observability", "all"]
+provides-extras = ["api", "deeplake", "qdrant", "pgvector", "parsing", "docling", "local-models", "cohere", "pii", "connectors", "agentic", "eval", "observability", "local", "quality", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2643,7 +2663,7 @@ name = "google-cloud-vision"
 version = "3.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "google-api-core", extra = ["grpc"], marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "google-api-core", extra = ["grpc"], marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "google-auth" },
     { name = "grpcio" },
     { name = "proto-plus" },
@@ -4535,13 +4555,13 @@ name = "matplotlib"
 version = "3.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "contourpy", version = "1.3.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "contourpy", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "contourpy", version = "1.3.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "contourpy", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "cycler", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "fonttools", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "kiwisolver", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "packaging", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "pyparsing", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
@@ -4617,8 +4637,8 @@ name = "ml-dtypes"
 version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/12/72/307d7c4bd0600601c7133fba5cb78af7db968152951c1cd473abb1cda782/ml_dtypes-0.6.0.tar.gz", hash = "sha256:5e60251d32ced5598972e4d5e06a2f044341f9291402551a3f6f0ec44f9299b0", size = 3032327, upload-time = "2026-08-13T14:14:40.215Z" }
 wheels = [
@@ -5110,12 +5130,12 @@ version = "3.6.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6a/51/63fe664f3908c97be9d2e4f1158eb633317598cfa6e1fc14af5383f17512/networkx-3.6.1.tar.gz", hash = "sha256:26b7c357accc0c8cde558ad486283728b65b6a95d85ee1cd66bafab4c8168509", size = 2517025, upload-time = "2025-12-08T17:02:39.908Z" }
@@ -5129,18 +5149,18 @@ version = "3.7"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
@@ -5206,8 +5226,8 @@ version = "0.68.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "llvmlite" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0f/a4/a60b14d955b898ce00d815dfe14435ae3b30c1dd2587aa0a172e92310cf8/numba-0.68.1.tar.gz", hash = "sha256:9de461812470173a14eeb7e0bbd27c897dffe835402a33861166842fc5f6ea57", size = 2858572, upload-time = "2026-10-27T18:13:04.352Z" }
 wheels = [
@@ -5246,12 +5266,12 @@ version = "2.4.6"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d0/ad/fed0499ce6a338d2a03ebae59cd15093910c8875328855781952abf6c2fe/numpy-2.4.6.tar.gz", hash = "sha256:f3a3570c4a2a16746ac2c31a7c7c7b0c186b95ce902e33db6f28094ed7387dda", size = 20735807, upload-time = "2026-05-18T23:37:14.07Z" }
@@ -5335,18 +5355,18 @@ version = "2.5.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
@@ -5447,8 +5467,8 @@ version = "1.23.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ml-dtypes", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "protobuf", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "typing-extensions", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
 ]
@@ -5480,8 +5500,8 @@ version = "1.31.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "flatbuffers", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "packaging", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "protobuf", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
 ]
@@ -5534,8 +5554,8 @@ name = "opencv-python"
 version = "5.0.0.93"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/79/4c/a438d23e09ce2033c09f7b784ad2fbdb0adf529e434101ed28f142226f98/opencv_python-5.0.0.93.tar.gz", hash = "sha256:66aac3e5b5faa48d4025816592f3af19e4bfc2c68dec067bae2dbb4ca10aa9e2", size = 81802749, upload-time = "2026-07-02T06:59:53.815Z" }
 wheels = [
@@ -5933,10 +5953,10 @@ version = "0.22.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
@@ -5975,20 +5995,20 @@ version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -6095,28 +6115,28 @@ version = "10.4.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
+    "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.13.*' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cd/74/ad3d526f3bf7b6d3f408b73fde271ec69dfac8b81341a318ce825f2b3812/pillow-10.4.0.tar.gz", hash = "sha256:166c1cd4d24309b30d61f79f4a9114b7b2313d7450912277855ff5dfd7cd4a06", size = 46555059, upload-time = "2024-07-01T09:48:43.583Z" }
@@ -6162,28 +6182,28 @@ version = "13.0.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ce/a4/9cc30690a394a8305e8be4c9036aa16d0dfddadd09079860b582f562496d/pillow-13.0.0.tar.gz", hash = "sha256:cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510", size = 47058631, upload-time = "2026-10-16T22:18:09.718Z" }
@@ -6989,20 +7009,20 @@ version = "6.21.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1e/e1/ec8f4d155c997c45917153a5521e60d6ee6389d68abdcbc8e44e564caffc/pypdf-6.21.4.tar.gz", hash = "sha256:c8817e3f888d47a087872ded69812c1ef30cacb871d6e053e0c00bbaf0bc2163", size = 7109255, upload-time = "2026-10-28T17:00:54.81Z" }
@@ -7016,28 +7036,28 @@ version = "7.0.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/01/19/3e8223d0618bd441eb2b3e105de83ce4187e76f5823d876f60a109ee9072/pypdf-7.0.0.tar.gz", hash = "sha256:061aa78dec270854c912dde80c6bc060486fa955399d643da27ea30afeb6571b", size = 7201622, upload-time = "2026-11-06T12:10:03.447Z" }
@@ -7244,7 +7264,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lxml" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-deeplake'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "typing-extensions" },
     { name = "xlsxwriter" },
 ]
@@ -7616,7 +7636,7 @@ dependencies = [
     { name = "omegaconf" },
     { name = "opencv-python-headless" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-deeplake'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "pyclipper" },
     { name = "pyyaml" },
     { name = "requests" },
@@ -8117,12 +8137,12 @@ version = "1.17.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -8198,18 +8218,18 @@ version = "1.18.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
@@ -8436,8 +8456,8 @@ name = "smart-open"
 version = "9.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "wrapt", version = "1.17.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14' or (sys_platform != 'win32' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "wrapt", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.14' and sys_platform == 'win32') or (python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "wrapt", version = "1.17.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14' or extra == 'extra-9-filing-qa-deeplake'" },
+    { name = "wrapt", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/56/1d/5d401eeef68919274e1df4e90d1c24f18b2408ffc49a4d6e952afa548219/smart_open-9.0.2.tar.gz", hash = "sha256:adfe6413bfb39c2895cf9d066c8bea326aeb8b3b717306e6a10c9efa931ae796", size = 65083, upload-time = "2026-11-03T07:57:32.382Z" }
 wheels = [
@@ -8488,24 +8508,24 @@ version = "4.0.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/01/7c/a64eedae0b7776cb9602d2da9cb8f8caae8e1b4c1da5e8e87bf1e68121ec/soupsieve-4.0.1.tar.gz", hash = "sha256:7621e3c5f6b371ed2c5eabaac5de300ac3d66d05e6d7f34783e31b63c4f90c75", size = 153302, upload-time = "2026-11-04T16:36:27.749Z" }
@@ -8944,10 +8964,10 @@ dependencies = [
     { name = "huggingface-hub", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "pyyaml", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "safetensors", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.12.*' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.12.*' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.12.*' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.12.*' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d8/f0/ef613e01647ba8e39d073df11bfe157ea16d0280a9b4a973f1caf0601856/timm-1.0.31.tar.gz", hash = "sha256:baa0b333339c46d3d6d4965d99b69f5053afed71210e8f433d7ea5ee6a18f0ec", size = 2737241, upload-time = "2026-11-03T19:24:56.491Z" }
 wheels = [
@@ -9018,13 +9038,13 @@ resolution-markers = [
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -9113,20 +9133,20 @@ resolution-markers = [
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-deeplake'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" } },
 ]
 wheels = [
@@ -9150,7 +9170,7 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow", version = "10.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-deeplake'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-9-filing-qa-all' or extra != 'extra-9-filing-qa-deeplake' or extra == 'extra-9-filing-qa-parsing' or extra == 'extra-9-filing-qa-quality'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" } },
 ]
 wheels = [
@@ -9435,10 +9455,10 @@ version = "0.18.32"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
@@ -9493,20 +9513,20 @@ version = "0.27.37"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -9522,8 +9542,8 @@ dependencies = [
     { name = "lxml", marker = "python_full_version < '3.14'" },
     { name = "nh3", marker = "python_full_version < '3.14'" },
     { name = "numba", marker = "python_full_version < '3.14'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "psutil", marker = "python_full_version < '3.14'" },
     { name = "python-iso639", marker = "python_full_version < '3.14'" },
     { name = "python-magic", marker = "python_full_version < '3.14'" },
@@ -9564,8 +9584,8 @@ dependencies = [
     { name = "httpcore" },
     { name = "httpx" },
     { name = "pydantic" },
-    { name = "pypdf", version = "6.21.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "pypdf", version = "7.0.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "pypdf", version = "6.21.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "pypdf", version = "7.0.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "pypdfium2" },
     { name = "requests-toolbelt" },
 ]
@@ -9582,8 +9602,8 @@ dependencies = [
     { name = "accelerate", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "huggingface-hub", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "matplotlib", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "onnx", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "onnxruntime", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "opencv-python", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
@@ -9591,11 +9611,11 @@ dependencies = [
     { name = "pdfminer-six", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "pypdfium2", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
     { name = "rapidfuzz", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version == '3.12.*' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "timm", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.12.*' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.12.*' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-9-filing-qa-deeplake') or (sys_platform != 'linux' and sys_platform != 'win32' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra != 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-all' and extra == 'extra-9-filing-qa-deeplake') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-parsing') or (extra == 'extra-9-filing-qa-deeplake' and extra == 'extra-9-filing-qa-quality')" },
     { name = "transformers", marker = "python_full_version == '3.12.*' or python_full_version >= '3.14' or sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/72/ab/77929087c2f3e7b7b422ec3db10d5f413c47a0017109c68e7abca413cea3/unstructured_inference-1.6.17.tar.gz", hash = "sha256:8d1240e8cd306ce15be4fb33528e3084d60dda73d4bc8027cd0c932bf7e91ebc", size = 51515, upload-time = "2026-10-28T16:25:03.807Z" }
@@ -10031,24 +10051,28 @@ version = "1.17.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version >= '3.15' and sys_platform == 'win32'",
     "python_full_version >= '3.15' and sys_platform == 'emscripten'",
     "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'linux'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
+    "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.11.5' and sys_platform == 'win32'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/95/8f/aeb76c5b46e273670962298c23e7ddde79916cb74db802131d49a85e4b7d/wrapt-1.17.3.tar.gz", hash = "sha256:f66eb08feaa410fe4eebd17f2a2c8e2e46d3476e9f8c783daa8e09e0faa666d0", size = 55547, upload-time = "2025-08-12T05:53:21.714Z" }
@@ -10112,20 +10136,20 @@ version = "2.5.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version == '3.12.*' and sys_platform == 'linux'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'linux'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'linux'",
     "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'win32'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "python_full_version < '3.11.5' and sys_platform == 'linux'",
     "python_full_version < '3.11.5' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform == 'emscripten'",
     "python_full_version < '3.11.5' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9c/b0/f752d19e1e83ab8bd64aeccfde32ff086aee3ef08520f7340b69a8d0a4d2/wrapt-2.5.2.tar.gz", hash = "sha256:551cb49e88b3722faad780303833bc4fa70685fb1773270fb98b40d39d9fddbf", size = 186066, upload-time = "2026-10-29T23:06:39.868Z" }

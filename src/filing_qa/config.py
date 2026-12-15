@@ -8,11 +8,14 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class VisionConfig(BaseModel):
+    # Describe charts and images found in PDFs with a vision model. Off means no vision
+    # calls at all (the `local` and `quality` profiles turn it off: no paid API by default).
+    enabled: bool = True
     provider: Literal["openai", "qwen2-vl", "pixtral", "internvl"] = "openai"
     model: str = "gpt-4o"
     fallback_model: Optional[str] = "gpt-4-vision-preview"
@@ -225,6 +228,66 @@ class LoggingConfig(BaseModel):
     model_config = {"frozen": True}
 
 
+# Settings presets per FILING_QA_PROFILE. A preset only fills settings that are not set
+# explicitly (environment or .env), so any single setting can still be overridden.
+#   local   - pip install 'filing-qa[local]' (~20-40 MB): pypdf text parser, Qdrant local mode
+#             (a folder, no server), embeddings and LLM from an OpenAI-compatible local
+#             server such as Ollama. No reranker, no Redis, no vision, no API key.
+#   quality - pip install 'filing-qa[quality]' (~500 MB): unstructured hi_res (tables, OCR;
+#             needs tesseract), local sentence-transformers embeddings, cross-encoder
+#             reranker, Qdrant local mode, LLM from a local OpenAI-compatible server.
+#   server  - the Docker image / docker compose defaults: Qdrant server, Redis, hi_res,
+#             cross-encoder. Same as no profile.
+_OLLAMA = "http://localhost:11434/v1"
+PROFILE_PRESETS: Dict[str, Dict[str, Dict[str, Any]]] = {
+    "local": {
+        "pdf_parsing_config": {"primary_parser": "pypdf"},
+        "vector_store_config": {
+            "provider": "qdrant",
+            "qdrant_path": "./data/qdrant",
+            "embedding_provider": "openai",
+            "embedding_base_url": _OLLAMA,
+            "embedding_model": "nomic-embed-text",
+            "embedding_dim": 768,
+        },
+        "llm_config": {
+            "provider": "openai",
+            "base_url": _OLLAMA,
+            "model": "llama3.1:8b",
+            "complex_query_model": "llama3.1:8b",
+            "fallback_model": None,
+            "enable_model_routing": False,
+        },
+        "retriever_config": {"enable_reranker": False},
+        "reranker_config": {"provider": "none"},
+        "cache_config": {"backend": "memory"},
+        "vision_config": {"enabled": False},
+    },
+    "quality": {
+        "pdf_parsing_config": {"primary_parser": "unstructured", "unstructured_strategy": "hi_res"},
+        "vector_store_config": {
+            "provider": "qdrant",
+            "qdrant_path": "./data/qdrant",
+            "embedding_provider": "local",
+            "embedding_model": "BAAI/bge-small-en-v1.5",
+            "embedding_dim": 384,
+        },
+        "llm_config": {
+            "provider": "openai",
+            "base_url": _OLLAMA,
+            "model": "llama3.1:8b",
+            "complex_query_model": "llama3.1:8b",
+            "fallback_model": None,
+            "enable_model_routing": False,
+        },
+        "reranker_config": {"provider": "cross_encoder"},
+        "cache_config": {"backend": "memory"},
+        "vision_config": {"enabled": False},
+    },
+    "server": {},
+}
+
+
 class Config(BaseSettings):
     """Main configuration for filing-qa."""
 
@@ -234,6 +297,29 @@ class Config(BaseSettings):
         case_sensitive=False,
         env_nested_delimiter="__",
         extra="allow",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_profile(cls, data: Any) -> Any:
+        """Fill settings from the profile preset; explicit settings win."""
+        if not isinstance(data, dict):
+            return data
+        name = data.get("FILING_QA_PROFILE", data.get("profile"))
+        if not name or name not in PROFILE_PRESETS:
+            return data  # unknown names are rejected by the Literal on `profile`
+        merged = dict(data)
+        for section, preset in PROFILE_PRESETS[name].items():
+            given = merged.get(section)
+            if given is None:
+                merged[section] = dict(preset)
+            elif isinstance(given, dict):
+                merged[section] = {**preset, **given}
+        return merged
+
+    # Settings preset; see PROFILE_PRESETS above.
+    profile: Optional[Literal["local", "quality", "server"]] = Field(
+        None, alias="FILING_QA_PROFILE"
     )
 
     # API Keys
