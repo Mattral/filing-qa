@@ -7,6 +7,8 @@ pipeline code changes -- just VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER in .env.
 
 from __future__ import annotations
 
+import sys
+import types
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -18,7 +20,18 @@ from filing_qa.components.embedder import (
     VoyageEmbedder,
     build_embedder,
 )
+from filing_qa.config import reset_config
 from filing_qa.utils.exceptions import ConfigurationError
+
+
+@pytest.fixture(autouse=True)
+def sentence_transformers_installed(monkeypatch):
+    """Stand-in for sentence-transformers (optional `local-models` extra)."""
+    module = types.ModuleType("sentence_transformers")
+    module.SentenceTransformer = MagicMock()
+    monkeypatch.setitem(sys.modules, "sentence_transformers", module)
+    return module
+
 
 # ── Factory: explicit provider argument ───────────────────────────────────────
 
@@ -44,9 +57,10 @@ class TestBuildEmbedderFactoryExplicit:
         emb = build_embedder("VOYAGE")
         assert isinstance(emb, VoyageEmbedder)
 
-    def test_unknown_provider_falls_back_to_openai(self):
-        emb = build_embedder("totally_unknown_provider")
-        assert isinstance(emb, OpenAIEmbedder)
+    def test_unknown_provider_is_rejected(self):
+        # Used to fall back to OpenAI with only a warning.
+        with pytest.raises(ConfigurationError, match="Unknown embedding provider"):
+            build_embedder("totally_unknown_provider")
 
 
 # ── Factory: inference from VECTOR_STORE_CONFIG__EMBEDDING_MODEL ─────────────
@@ -271,3 +285,116 @@ class TestLocalEmbedderDX:
         # any *_API_KEY config, so it works fully offline.
         emb = LocalEmbedder()
         assert "local" in emb.name.lower() or "bge" in emb.name.lower() or emb.name
+
+
+# ── OpenAI-compatible endpoints (Ollama, llama.cpp, vLLM, gateways) ───────────
+
+
+def _mock_embeddings_client(vectors):
+    response = MagicMock()
+    response.json.return_value = {"data": [{"embedding": v} for v in vectors]}
+    response.raise_for_status = MagicMock()
+    client = AsyncMock()
+    client.post = AsyncMock(return_value=response)
+    return client
+
+
+class TestOpenAICompatibleEmbeddings:
+    @pytest.fixture
+    def env(self, monkeypatch):
+        def apply(**values):
+            for key in ("OPENAI_API_KEY", "VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL"):
+                monkeypatch.delenv(key, raising=False)
+            monkeypatch.setenv("VECTOR_STORE_CONFIG__EMBEDDING_DIM", "3")
+            for key, value in values.items():
+                monkeypatch.setenv(key, value)
+            reset_config()
+
+        yield apply
+        reset_config()
+
+    @pytest.mark.asyncio
+    async def test_base_url_without_key_posts_without_authorization(self, env):
+        env(VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL="http://127.0.0.1:11434/v1/")
+        client = _mock_embeddings_client([[0.1, 0.2, 0.3]])
+        with patch("httpx.AsyncClient") as cls:
+            cls.return_value.__aenter__.return_value = client
+            result = await OpenAIEmbedder().embed(["revenue"])
+        assert result == [[0.1, 0.2, 0.3]]
+        assert client.post.await_args.args[0] == "http://127.0.0.1:11434/v1/embeddings"
+        assert "Authorization" not in client.post.await_args.kwargs["headers"]
+
+    @pytest.mark.asyncio
+    async def test_base_url_with_key_sends_it(self, env):
+        env(
+            VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL="https://gateway.example/v1",
+            OPENAI_API_KEY="sk-gw",
+        )
+        client = _mock_embeddings_client([[0.1, 0.2, 0.3]])
+        with patch("httpx.AsyncClient") as cls:
+            cls.return_value.__aenter__.return_value = client
+            await OpenAIEmbedder().embed(["revenue"])
+        assert client.post.await_args.kwargs["headers"]["Authorization"] == "Bearer sk-gw"
+
+    @pytest.mark.asyncio
+    async def test_openai_api_still_requires_a_key(self, env):
+        env()
+        with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
+            await OpenAIEmbedder().embed(["revenue"])
+
+    @pytest.mark.asyncio
+    async def test_dimension_mismatch_is_explained(self, env):
+        # e.g. nomic-embed-text returns 768 dims while EMBEDDING_DIM says 1536.
+        env(VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL="http://127.0.0.1:11434/v1")
+        client = _mock_embeddings_client([[0.1, 0.2]])
+        with patch("httpx.AsyncClient") as cls:
+            cls.return_value.__aenter__.return_value = client
+            with pytest.raises(ConfigurationError, match="EMBEDDING_DIM=3"):
+                await OpenAIEmbedder().embed(["revenue"])
+
+    def test_base_url_must_be_http(self, env):
+        from filing_qa.config import get_config
+
+        env(VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL="localhost:11434")
+        with pytest.raises(Exception, match="must be an http"):
+            get_config()
+
+
+class TestLocalEmbedderConfig:
+    def test_uses_the_configured_model(self, monkeypatch):
+        # build_embedder used to construct LocalEmbedder() and ignore the configured model.
+        monkeypatch.setenv("VECTOR_STORE_CONFIG__EMBEDDING_MODEL", "BAAI/bge-base-en-v1.5")
+        reset_config()
+        emb = build_embedder("local")
+        assert emb.name == "local/BAAI/bge-base-en-v1.5"
+        reset_config()
+
+    def test_missing_package_fails_at_construction(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+        with pytest.raises(ConfigurationError, match="filing-qa\\[local-models\\]"):
+            LocalEmbedder()
+
+    def test_dimension_comes_from_the_model(self, sentence_transformers_installed):
+        model = MagicMock()
+        model.get_sentence_embedding_dimension.return_value = 768
+        sentence_transformers_installed.SentenceTransformer.return_value = model
+        assert LocalEmbedder("BAAI/bge-base-en-v1.5").dimension == 768
+
+
+class TestReviewFollowUps:
+    @pytest.mark.asyncio
+    async def test_explicit_openai_base_url_still_requires_the_key(self, monkeypatch):
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        monkeypatch.setenv("VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL", "https://api.openai.com/v1")
+        reset_config()
+        with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
+            await OpenAIEmbedder().embed(["revenue"])
+        reset_config()
+
+    def test_local_embedder_dimension_mismatch_is_explained(self, sentence_transformers_installed):
+        model = MagicMock()
+        model.get_sentence_embedding_dimension.return_value = 768
+        sentence_transformers_installed.SentenceTransformer.return_value = model
+        emb = LocalEmbedder("BAAI/bge-base-en-v1.5", expected_dim=384)
+        with pytest.raises(ConfigurationError, match="EMBEDDING_DIM=384"):
+            emb._get_model()

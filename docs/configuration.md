@@ -4,6 +4,7 @@
 |---|---|---|
 | `OPENAI_API_KEY` | — | **Required** |
 | `ENVIRONMENT` | `development` | `development\|staging\|production` |
+| `FILING_QA_PROFILE` | — | Settings preset: `local` (install `filing-qa[local]`, ~33 MB: pypdf parser, Qdrant local mode, embeddings and LLM from Ollama at `http://localhost:11434/v1`, no reranker, no Redis, no vision, no API key), `quality` (install `filing-qa[quality]`, ~500 MB: hi_res parsing with tesseract, local embeddings, cross-encoder, Qdrant local mode, Ollama LLM, no vision), `server` (the Docker image defaults). Any setting below overrides its preset value |
 | `LLM_CONFIG__PROVIDER` | `openai` | `openai`\|`gemini`\|`anthropic`\|`local_vllm` — pick any text generation backend |
 | `LLM_CONFIG__MODEL` | `gpt-4o-mini` | Default generation model |
 | `LOCAL_VLLM_GENERATOR_BASE_URL` | `http://localhost:8090/v1` | Used only when `LLM_CONFIG__PROVIDER=local_vllm` |
@@ -12,7 +13,10 @@
 | `VISION_CONFIG__PROVIDER` | `openai` | `openai\|qwen2-vl\|pixtral` |
 | `VECTOR_STORE_CONFIG__PROVIDER` | `qdrant` | `qdrant\|pgvector\|deeplake\|memory` |
 | `VECTOR_STORE_CONFIG__QDRANT_URL` | `http://localhost:6333` | Qdrant server URL; must be http(s). Helm requires `config.qdrantUrl` (the chart does not deploy Qdrant) |
+| `VECTOR_STORE_CONFIG__QDRANT_PATH` | — | Qdrant local mode: store data in this folder with no Qdrant server. One process only (the folder is locked); use the server for several processes or replicas. When set, `QDRANT_URL` is not used |
 | `VECTOR_STORE_CONFIG__QDRANT_API_KEY` | — | Qdrant API key, if the server requires one |
+| `VISION_CONFIG__ENABLED` | `true` | Describe charts and images found in PDFs with the vision model. `false` makes no vision calls |
+| `PDF_PARSING_CONFIG__PRIMARY_PARSER` | `unstructured` | `unstructured` (layout model + OCR, reads tables; needs the `parsing` extra and `tesseract`) \| `pypdf` (text layer only, no extra dependencies; fast, page-accurate, no table structure or OCR) \| `docling` \| `marker` |
 | `PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY` | `hi_res` | `hi_res` (layout model + OCR, needed for tables) \| `fast` (text layer only) \| `auto` |
 | `PDF_PARSING_CONFIG__FALLBACK_PARSER` | `pypdf` | Parser used when the primary parser fails on a document: `pypdf` (text layer, one element per page) or `none` (the document fails). Each fallback logs `pdf_parser_fallback` (warning, with the exception) and is recorded in the ingest result's `parsers` map and in `rag_documents_parsed_total{parser,fallback_from}` |
 | `DOC_REGISTRY_PATH` | `./data/doc_versions.json` | Document version registry used to skip unchanged documents on re-ingest |
@@ -22,7 +26,8 @@
 | `RETRIEVER_CONFIG__GRAPH_MAX_CHUNKS` | `10` | Graph-found chunks fused with hybrid results |
 | `RETRIEVER_CONFIG__GRAPH_WEIGHT` | `0.5` | RRF weight of graph-found chunks relative to hybrid results |
 | `LLM_CONFIG__THINKING_BUDGET_TOKENS` | `1024` | Reasoning-token budget for Gemini thinking models, added on top of `max_tokens` |
-| `LLM_CONFIG__BASE_URL` | — | `openai` provider only: OpenAI-compatible API root (proxy, gateway or local stub). Default `https://api.openai.com/v1` |
+| `LLM_CONFIG__BASE_URL` | — | `openai` provider only: OpenAI-compatible API root (proxy, gateway, Ollama, llama.cpp, vLLM). Default `https://api.openai.com/v1`. With a base URL set, `OPENAI_API_KEY` is optional |
+| `VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL` | — | `openai` embedding provider only: OpenAI-compatible API root for embeddings, e.g. Ollama `http://localhost:11434/v1`. Default `https://api.openai.com/v1`. With a base URL set, `OPENAI_API_KEY` is optional. `VECTOR_STORE_CONFIG__EMBEDDING_DIM` must match the model; a mismatch stops ingest with an error |
 | `RERANKER_CONFIG__PROVIDER` | `cross_encoder` | `cross_encoder` (needs the `local-models` extra) \| `cohere` (needs the `cohere` extra and `COHERE_API_KEY`) \| `none`. Not built when `RETRIEVER_CONFIG__ENABLE_RERANKER=false` |
 | `CACHE_CONFIG__BACKEND` | `redis` | `redis\|memory`. With `redis` and `CACHE_CONFIG__ENABLED=true`, startup fails if Redis is unreachable; `memory` never contacts Redis |
 | `RAG_API_MASTER_KEY` | — | API authentication key. If unset, API requests get `401` unless `ENVIRONMENT=development` is set explicitly or `AUTH_DISABLED=true` |

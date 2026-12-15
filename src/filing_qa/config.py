@@ -6,13 +6,16 @@ secrets management, and all optional features.
 
 from __future__ import annotations
 
-from typing import Any, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class VisionConfig(BaseModel):
+    # Describe charts and images found in PDFs with a vision model. Off means no vision
+    # calls at all (the `local` and `quality` profiles turn it off: no paid API by default).
+    enabled: bool = True
     provider: Literal["openai", "qwen2-vl", "pixtral", "internvl"] = "openai"
     model: str = "gpt-4o"
     fallback_model: Optional[str] = "gpt-4-vision-preview"
@@ -26,7 +29,9 @@ class VisionConfig(BaseModel):
 
 
 class PDFParsingConfig(BaseModel):
-    primary_parser: Literal["unstructured", "docling", "marker"] = "unstructured"
+    # unstructured: layout model + OCR (tables; needs the `parsing` extra and tesseract).
+    # pypdf: text layer only, no extra dependencies. Keep in sync with build_parser().
+    primary_parser: Literal["unstructured", "pypdf", "docling", "marker"] = "unstructured"
     # How the unstructured parser partitions PDFs. hi_res runs the layout model and OCR
     # (needed for tables); fast reads the text layer only.
     unstructured_strategy: Literal["hi_res", "fast", "auto"] = "hi_res"
@@ -50,15 +55,31 @@ class VectorStoreConfig(BaseModel):
     connection_string: Optional[str] = None
     # Qdrant (the default provider). Deployments must point this at their own Qdrant.
     qdrant_url: str = "http://localhost:6333"
+    # Qdrant local mode: a folder on disk instead of a server (one process only). When set,
+    # qdrant_url is not used.
+    qdrant_path: Optional[str] = None
     qdrant_api_key: Optional[SecretStr] = None
     collection_name: str = "rag_financial"
     embedding_model: str = "text-embedding-3-small"
     embedding_provider: Literal["openai", "local", "voyage", "cohere"] = "openai"
     embedding_dim: int = 1536
+    # OpenAI-compatible API root for the `openai` embedding provider, e.g. Ollama
+    # (http://localhost:11434/v1), llama.cpp or vLLM. None means https://api.openai.com/v1.
+    # With a base URL set, OPENAI_API_KEY is optional (local servers do not need one).
+    embedding_base_url: Optional[str] = None
     enable_hybrid_search: bool = True
     enable_deep_memory: bool = False
     index_type: str = "hnsw"
     model_config = {"frozen": True}
+
+    @field_validator("embedding_base_url")
+    @classmethod
+    def _embedding_base_url_is_http(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not value.startswith(("http://", "https://")):
+            raise ValueError(
+                f"VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL must be an http(s) URL, got {value!r}"
+            )
+        return value
 
     @field_validator("qdrant_url")
     @classmethod
@@ -207,6 +228,66 @@ class LoggingConfig(BaseModel):
     model_config = {"frozen": True}
 
 
+# Settings presets per FILING_QA_PROFILE. A preset only fills settings that are not set
+# explicitly (environment or .env), so any single setting can still be overridden.
+#   local   - pip install 'filing-qa[local]' (~20-40 MB): pypdf text parser, Qdrant local mode
+#             (a folder, no server), embeddings and LLM from an OpenAI-compatible local
+#             server such as Ollama. No reranker, no Redis, no vision, no API key.
+#   quality - pip install 'filing-qa[quality]' (~500 MB): unstructured hi_res (tables, OCR;
+#             needs tesseract), local sentence-transformers embeddings, cross-encoder
+#             reranker, Qdrant local mode, LLM from a local OpenAI-compatible server.
+#   server  - the Docker image / docker compose defaults: Qdrant server, Redis, hi_res,
+#             cross-encoder. Same as no profile.
+_OLLAMA = "http://localhost:11434/v1"
+PROFILE_PRESETS: Dict[str, Dict[str, Dict[str, Any]]] = {
+    "local": {
+        "pdf_parsing_config": {"primary_parser": "pypdf"},
+        "vector_store_config": {
+            "provider": "qdrant",
+            "qdrant_path": "./data/qdrant",
+            "embedding_provider": "openai",
+            "embedding_base_url": _OLLAMA,
+            "embedding_model": "nomic-embed-text",
+            "embedding_dim": 768,
+        },
+        "llm_config": {
+            "provider": "openai",
+            "base_url": _OLLAMA,
+            "model": "llama3.1:8b",
+            "complex_query_model": "llama3.1:8b",
+            "fallback_model": None,
+            "enable_model_routing": False,
+        },
+        "retriever_config": {"enable_reranker": False},
+        "reranker_config": {"provider": "none"},
+        "cache_config": {"backend": "memory"},
+        "vision_config": {"enabled": False},
+    },
+    "quality": {
+        "pdf_parsing_config": {"primary_parser": "unstructured", "unstructured_strategy": "hi_res"},
+        "vector_store_config": {
+            "provider": "qdrant",
+            "qdrant_path": "./data/qdrant",
+            "embedding_provider": "local",
+            "embedding_model": "BAAI/bge-small-en-v1.5",
+            "embedding_dim": 384,
+        },
+        "llm_config": {
+            "provider": "openai",
+            "base_url": _OLLAMA,
+            "model": "llama3.1:8b",
+            "complex_query_model": "llama3.1:8b",
+            "fallback_model": None,
+            "enable_model_routing": False,
+        },
+        "reranker_config": {"provider": "cross_encoder"},
+        "cache_config": {"backend": "memory"},
+        "vision_config": {"enabled": False},
+    },
+    "server": {},
+}
+
+
 class Config(BaseSettings):
     """Main configuration for filing-qa."""
 
@@ -216,6 +297,31 @@ class Config(BaseSettings):
         case_sensitive=False,
         env_nested_delimiter="__",
         extra="allow",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_profile(cls, data: Any) -> Any:
+        """Fill settings from the profile preset; explicit settings win."""
+        if not isinstance(data, dict):
+            return data
+        name = data.get("FILING_QA_PROFILE", data.get("profile"))
+        if not name or name not in PROFILE_PRESETS:
+            return data  # unknown names are rejected by the Literal on `profile`
+        merged = dict(data)
+        for section, preset in PROFILE_PRESETS[name].items():
+            given = merged.get(section)
+            if isinstance(given, BaseModel):
+                given = given.model_dump(exclude_unset=True)
+            if given is None:
+                merged[section] = dict(preset)
+            elif isinstance(given, dict):
+                merged[section] = {**preset, **given}
+        return merged
+
+    # Settings preset; see PROFILE_PRESETS above.
+    profile: Optional[Literal["local", "quality", "server"]] = Field(
+        None, alias="FILING_QA_PROFILE"
     )
 
     # API Keys
@@ -300,6 +406,18 @@ class Config(BaseSettings):
         if not self.openai_api_key:
             raise ConfigurationError("OPENAI_API_KEY not set", config_key="openai_api_key")
         return self.openai_api_key.get_secret_value()
+
+    def openai_auth_headers(self, base_url: Optional[str]) -> Dict[str, str]:
+        """Authorization header for an OpenAI-compatible endpoint.
+
+        api.openai.com requires OPENAI_API_KEY. A configured base URL (Ollama,
+        llama.cpp, vLLM, a gateway) may not need a key: send one only if set.
+        """
+        if base_url is None or "api.openai.com" in base_url:
+            return {"Authorization": f"Bearer {self.get_openai_key()}"}
+        if self.openai_api_key:
+            return {"Authorization": f"Bearer {self.openai_api_key.get_secret_value()}"}
+        return {}
 
     def get_google_key(self) -> str:
         """GOOGLE_API_KEY from .env or the process environment (Gemini text + vision)."""

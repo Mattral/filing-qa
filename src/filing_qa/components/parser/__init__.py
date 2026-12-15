@@ -51,6 +51,116 @@ def _group_by_page(elements: List[Any]) -> List[List[Any]]:
 _PARSER_KEY = "PDF_PARSING_CONFIG__PRIMARY_PARSER"
 
 
+def _split_page(text: str, max_chars: int) -> List[str]:
+    """Split one page's text into pieces of at most max_chars, at line breaks."""
+    if not text.strip():
+        return []  # blank page: no element
+    if len(text) <= max_chars:
+        return [text]
+    pieces: List[str] = []
+    current = ""
+    for line in text.splitlines(keepends=True):
+        while len(line) > max_chars:  # a single overlong line: cut at whitespace if possible
+            if current:
+                pieces.append(current)
+                current = ""
+            cut = line.rfind(" ", 0, max_chars)
+            cut = cut if cut > 0 else max_chars
+            pieces.append(line[:cut])
+            line = line[cut:].lstrip(" ")
+        if len(current) + len(line) > max_chars and current:
+            pieces.append(current)
+            current = ""
+        current += line
+    if current:
+        pieces.append(current)
+    return [piece.strip() for piece in pieces if piece.strip()]
+
+
+def _parse_with_pypdf(
+    file_path: str, tenant_id: Optional[str], max_chars: int, metadata: dict
+) -> List[DocumentElement]:
+    """The PDF's text layer via pypdf: chunks never span pages (no tables, no OCR)."""
+    import pypdf
+
+    source = Path(file_path).name
+    now = datetime.now(UTC).isoformat()
+    elements: List[DocumentElement] = []
+    with open(file_path, "rb") as f:
+        reader = pypdf.PdfReader(f)
+        for page_num, page in enumerate(reader.pages, 1):
+            for piece in _split_page((page.extract_text() or "").strip(), max_chars):
+                elements.append(
+                    DocumentElement(
+                        type="text",
+                        text=piece,
+                        source_document=source,
+                        page_number=page_num,
+                        ingest_timestamp=now,
+                        content_hash=_content_hash(piece),
+                        tenant_id=tenant_id,
+                        metadata=dict(metadata),
+                    )
+                )
+    return elements
+
+
+async def _parse_batch_strict(parser: BaseParser, file_paths: List[str], tenant_id) -> list:
+    """Parse files concurrently; a failed file raises instead of being dropped."""
+    results = await asyncio.gather(
+        *(parser.parse(fp, tenant_id=tenant_id) for fp in file_paths), return_exceptions=True
+    )
+    elements: List[DocumentElement] = []
+    failed = []
+    for fp, result in zip(file_paths, results, strict=True):
+        if isinstance(result, BaseException):
+            logger.error("batch_parse_file_failed", file=fp, error=str(result))
+            failed.append(Path(fp).name)
+        else:
+            elements.extend(result)
+    if failed:
+        raise PDFParsingError(f"Could not parse: {', '.join(failed)}")
+    return elements
+
+
+class PyPDFParser(BaseParser):
+    """Text-layer parser with no extra dependencies (pypdf is a core dependency).
+
+    Page-accurate and fast, but it reads no tables as tables, runs no OCR and
+    sees no images. Use the unstructured hi_res parser for those.
+    """
+
+    def __init__(self) -> None:
+        self._cfg = get_config().pdf_parsing_config
+
+    @property
+    def name(self) -> str:
+        return "pypdf"
+
+    async def parse(self, file_path: str, tenant_id: Optional[str] = None) -> List[DocumentElement]:
+        try:
+            elements = await asyncio.to_thread(
+                _parse_with_pypdf,
+                file_path,
+                tenant_id,
+                self._cfg.max_characters,
+                {"parser": "pypdf"},
+            )
+        except Exception as exc:
+            raise PDFParsingError(
+                f"pypdf failed on {Path(file_path).name}: {type(exc).__name__}",
+                file_path=file_path,
+            ) from exc
+        record_document_parsed("pypdf")
+        logger.info("pypdf_parse_complete", file=Path(file_path).name, num_chunks=len(elements))
+        return elements
+
+    async def parse_batch(
+        self, file_paths: List[str], tenant_id: Optional[str] = None
+    ) -> List[DocumentElement]:
+        return await _parse_batch_strict(self, file_paths, tenant_id)
+
+
 class UnstructuredParser(BaseParser):
     """Parser backed by unstructured.io — good general-purpose baseline."""
 
@@ -187,34 +297,14 @@ class UnstructuredParser(BaseParser):
         return elements
 
     def _fallback_parse(self, file_path: str, tenant_id: Optional[str]) -> List[DocumentElement]:
-        """Fallback: the PDF's text layer via pypdf, one element per page (no tables/OCR)."""
+        """Fallback: the PDF's text layer via pypdf (no tables/OCR); chunks never span pages."""
         try:
-            import pypdf
-
-            source = Path(file_path).name
-            now = datetime.now(UTC).isoformat()
-            elements = []
-            with open(file_path, "rb") as f:
-                reader = pypdf.PdfReader(f)
-                for page_num, page in enumerate(reader.pages, 1):
-                    text = (page.extract_text() or "").strip()
-                    if text:
-                        elements.append(
-                            DocumentElement(
-                                type="text",
-                                text=text,
-                                source_document=source,
-                                page_number=page_num,
-                                ingest_timestamp=now,
-                                content_hash=_content_hash(text),
-                                tenant_id=tenant_id,
-                                metadata={
-                                    "parser": "pypdf",
-                                    "parser_fallback_from": self.variant,
-                                },
-                            )
-                        )
-            return elements
+            return _parse_with_pypdf(
+                file_path,
+                tenant_id,
+                self._cfg.max_characters,
+                {"parser": "pypdf", "parser_fallback_from": self.variant},
+            )
         except Exception as exc:
             logger.error("fallback_parse_failed", file=file_path, error=str(exc))
             raise PDFParsingError(
@@ -309,6 +399,8 @@ class DoclingParser(BaseParser):
 def build_parser(provider: Optional[str] = None) -> BaseParser:
     """Factory: the parser named in config or by argument. Unknown names raise."""
     name = provider or get_config().pdf_parsing_config.primary_parser
+    if name == "pypdf":
+        return PyPDFParser()
     if name == "unstructured":
         return UnstructuredParser()
     if name == "docling":
@@ -318,6 +410,6 @@ def build_parser(provider: Optional[str] = None) -> BaseParser:
 
         return MarkerParser()
     raise ConfigurationError(
-        f"Unknown PDF parser {name!r}; expected unstructured, docling or marker",
+        f"Unknown PDF parser {name!r}; expected unstructured, pypdf, docling or marker",
         config_key=_PARSER_KEY,
     )

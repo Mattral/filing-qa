@@ -99,7 +99,7 @@ class OpenAIGenerator(BaseGenerator):
         self, query: str, context: List[RetrievedChunk], system_prompt: Optional[str]
     ) -> Tuple[str, Dict[str, str], Dict[str, Any]]:
         """Model choice, headers and request body shared by generate() and generate_stream()."""
-        api_key = get_config().get_openai_key()
+        auth = get_config().openai_auth_headers(self._cfg.base_url)
         model = (
             self._cfg.complex_query_model
             if (self._cfg.enable_model_routing and _is_complex_query(query))
@@ -107,7 +107,7 @@ class OpenAIGenerator(BaseGenerator):
         )
         context_block = _build_context_block(context)
         user_message = f"Context:\n{context_block}\n\nQuestion: {query}"
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
+        headers = {"Content-Type": "application/json", **auth}
         payload = {
             "model": model,
             "messages": [
