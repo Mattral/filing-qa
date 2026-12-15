@@ -89,3 +89,14 @@ def test_cli_exits_non_zero_on_problems(env):
     env(FILING_QA_PROFILE="local")
     result = CliRunner().invoke(app, ["doctor", "--offline"])
     assert result.exit_code == 0, result.output
+
+
+def test_llm_server_is_probed_when_embeddings_do_not_use_it(env):
+    # quality-like setup: local embeddings, LLM on a local OpenAI-compatible server.
+    env(
+        FILING_QA_PROFILE="local",
+        VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER="local",
+    )
+    with patch("filing_qa.doctor.httpx.get", side_effect=httpx.ConnectError("refused")):
+        checks = _by_component(run_checks(probe=True))
+    assert checks["llm server"].status == PROBLEM

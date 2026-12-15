@@ -94,10 +94,12 @@ def run_checks(cfg: Optional[Config] = None, probe: bool = True) -> List[Check]:
             lambda: build_embedder(vs.embedding_provider),
         )
     )
+    probed: set = set()
     if probe and vs.embedding_provider == "openai" and vs.embedding_base_url:
         shared = llm.provider == "openai" and llm.base_url == vs.embedding_base_url
         label = "model server (embeddings + llm)" if shared else "embeddings server"
         checks.append(_probe_openai_compatible(label, vs.embedding_base_url))
+        probed.add(vs.embedding_base_url)
 
     llm_setting = f"{llm.provider} {llm.model}"
     if llm.provider == "openai":
@@ -106,7 +108,7 @@ def run_checks(cfg: Optional[Config] = None, probe: bool = True) -> List[Check]:
             checks.append(Check("llm", llm_setting, OK, llm.base_url or "api.openai.com"))
         except ConfigurationError as exc:
             checks.append(Check("llm", llm_setting, PROBLEM, str(exc)))
-        if probe and llm.base_url and llm.base_url != vs.embedding_base_url:
+        if probe and llm.base_url and llm.base_url not in probed:
             checks.append(_probe_openai_compatible("llm server", llm.base_url))
     else:
         checks.append(Check("llm", llm_setting, OK, "not checked here"))
