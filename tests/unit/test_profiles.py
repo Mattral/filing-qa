@@ -103,3 +103,12 @@ async def test_local_profile_pipeline_starts_without_services(profile_env, tmp_p
     assert pipeline._parser_factory is not None
     assert pipeline._parser_factory().name == "pypdf"
     await pipeline._vector_store._get_async_client().close()
+
+
+def test_preset_applies_to_sections_passed_as_models(profile_env):
+    from filing_qa.config import LLMConfig
+
+    profile_env()
+    cfg = Config(FILING_QA_PROFILE="local", llm_config=LLMConfig(model="qwen2.5:7b"))
+    assert cfg.llm_config.model == "qwen2.5:7b"
+    assert cfg.llm_config.base_url == "http://localhost:11434/v1"

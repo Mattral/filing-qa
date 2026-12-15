@@ -379,3 +379,22 @@ class TestLocalEmbedderConfig:
         model.get_sentence_embedding_dimension.return_value = 768
         sentence_transformers_installed.SentenceTransformer.return_value = model
         assert LocalEmbedder("BAAI/bge-base-en-v1.5").dimension == 768
+
+
+class TestReviewFollowUps:
+    @pytest.mark.asyncio
+    async def test_explicit_openai_base_url_still_requires_the_key(self, monkeypatch):
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        monkeypatch.setenv("VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL", "https://api.openai.com/v1")
+        reset_config()
+        with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
+            await OpenAIEmbedder().embed(["revenue"])
+        reset_config()
+
+    def test_local_embedder_dimension_mismatch_is_explained(self, sentence_transformers_installed):
+        model = MagicMock()
+        model.get_sentence_embedding_dimension.return_value = 768
+        sentence_transformers_installed.SentenceTransformer.return_value = model
+        emb = LocalEmbedder("BAAI/bge-base-en-v1.5", expected_dim=384)
+        with pytest.raises(ConfigurationError, match="EMBEDDING_DIM=384"):
+            emb._get_model()

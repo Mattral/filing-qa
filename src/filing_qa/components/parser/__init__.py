@@ -60,12 +60,14 @@ def _split_page(text: str, max_chars: int) -> List[str]:
     pieces: List[str] = []
     current = ""
     for line in text.splitlines(keepends=True):
-        while len(line) > max_chars:  # a single overlong line
+        while len(line) > max_chars:  # a single overlong line: cut at whitespace if possible
             if current:
                 pieces.append(current)
                 current = ""
-            pieces.append(line[:max_chars])
-            line = line[max_chars:]
+            cut = line.rfind(" ", 0, max_chars)
+            cut = cut if cut > 0 else max_chars
+            pieces.append(line[:cut])
+            line = line[cut:].lstrip(" ")
         if len(current) + len(line) > max_chars and current:
             pieces.append(current)
             current = ""

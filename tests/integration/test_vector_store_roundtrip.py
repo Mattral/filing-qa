@@ -167,3 +167,32 @@ async def test_qdrant_local_mode_persists_to_disk(tmp_path, monkeypatch):
     _assert_chunk(hits[0], 1)
     await reopened._get_async_client().close()
     reset_config()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    importlib.util.find_spec("qdrant_client") is None, reason="qdrant-client not installed"
+)
+async def test_identical_text_in_two_documents_keeps_both_chunks(tmp_path, monkeypatch):
+    """Point IDs used to come from the text hash alone, so the second chunk replaced the first."""
+    from filing_qa.components.vector_store import qdrant_adapter
+
+    monkeypatch.setenv("VECTOR_STORE_CONFIG__PROVIDER", "qdrant")
+    monkeypatch.setenv("VECTOR_STORE_CONFIG__EMBEDDING_DIM", str(DIM))
+    monkeypatch.setenv("VECTOR_STORE_CONFIG__QDRANT_PATH", str(tmp_path / "qdrant"))
+    monkeypatch.setattr(qdrant_adapter, "_LOCAL_CLIENTS", {})
+    reset_config()
+    text = "Forward-looking statements involve risks and uncertainties."
+    elements = [
+        DocumentElement(
+            type="text", text=text, source_document=doc, page_number=2, content_hash="same"
+        )
+        for doc in ("10k_2023.pdf", "10k_2024.pdf")
+    ]
+    store = build_vector_store("qdrant")
+    await store.initialize(tenant_id="acme")
+    await store.upsert(elements, [_vec(0), _vec(0)], tenant_id="acme")
+    hits = await store.search(_vec(0), top_k=5, tenant_id="acme")
+    assert sorted(h.source_document for h in hits) == ["10k_2023.pdf", "10k_2024.pdf"]
+    await store._get_async_client().close()
+    reset_config()

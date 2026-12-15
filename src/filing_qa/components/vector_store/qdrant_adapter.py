@@ -27,6 +27,17 @@ logger = structlog.get_logger(__name__)
 _LOCAL_CLIENTS: Dict[str, Any] = {}
 
 
+def _point_id(elem: DocumentElement, index: int) -> str:
+    """Stable point ID per chunk: document, page and text.
+
+    A hash of the text alone made identical text in two places (repeated boilerplate,
+    the same page in two filings) share one point, so the later upsert replaced the
+    earlier chunk.
+    """
+    key = f"{elem.source_document}|{elem.page_number}|{elem.content_hash or index}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, key))
+
+
 class QdrantAdapter(BaseVectorStore):
     """Qdrant vector store with per-tenant collection isolation and HNSW indexing."""
 
@@ -74,6 +85,8 @@ class QdrantAdapter(BaseVectorStore):
                 # Local mode locks the folder, so one process shares one client per path.
                 key = str(Path(path).resolve())
                 if key not in _LOCAL_CLIENTS:
+                    # A relative path resolves against the working directory; log where.
+                    logger.info("qdrant_local_mode", path=key)
                     _LOCAL_CLIENTS[key] = AsyncQdrantClient(path=key)
                 self._async_client = _LOCAL_CLIENTS[key]
             else:
@@ -122,7 +135,7 @@ class QdrantAdapter(BaseVectorStore):
         collection = self._collection_name(tenant_id)
         points = [
             PointStruct(
-                id=str(uuid.uuid5(uuid.NAMESPACE_URL, elem.content_hash or str(i))),
+                id=_point_id(elem, i),
                 vector=vec,
                 payload={
                     "text": elem.text,

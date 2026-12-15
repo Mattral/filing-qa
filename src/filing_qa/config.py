@@ -311,6 +311,8 @@ class Config(BaseSettings):
         merged = dict(data)
         for section, preset in PROFILE_PRESETS[name].items():
             given = merged.get(section)
+            if isinstance(given, BaseModel):
+                given = given.model_dump(exclude_unset=True)
             if given is None:
                 merged[section] = dict(preset)
             elif isinstance(given, dict):
@@ -411,7 +413,7 @@ class Config(BaseSettings):
         api.openai.com requires OPENAI_API_KEY. A configured base URL (Ollama,
         llama.cpp, vLLM, a gateway) may not need a key: send one only if set.
         """
-        if base_url is None:
+        if base_url is None or "api.openai.com" in base_url:
             return {"Authorization": f"Bearer {self.get_openai_key()}"}
         if self.openai_api_key:
             return {"Authorization": f"Bearer {self.openai_api_key.get_secret_value()}"}

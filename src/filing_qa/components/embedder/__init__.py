@@ -142,7 +142,9 @@ class OpenAIEmbedder(BaseEmbedder):
 class LocalEmbedder(BaseEmbedder):
     """Local sentence-transformers embedder — no API cost, runs on-prem."""
 
-    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5") -> None:
+    def __init__(
+        self, model_name: str = "BAAI/bge-small-en-v1.5", expected_dim: Optional[int] = None
+    ) -> None:
         require_package(
             "sentence_transformers",
             "Embedding provider 'local'",
@@ -150,6 +152,7 @@ class LocalEmbedder(BaseEmbedder):
             "VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER",
         )
         self._model_name = model_name
+        self._expected_dim = expected_dim
         self._model = None
 
     @property
@@ -164,7 +167,15 @@ class LocalEmbedder(BaseEmbedder):
         if self._model is None:
             from sentence_transformers import SentenceTransformer
 
-            self._model = SentenceTransformer(self._model_name)
+            model = SentenceTransformer(self._model_name)
+            dim = model.get_sentence_embedding_dimension()
+            if self._expected_dim is not None and dim != self._expected_dim:
+                raise ConfigurationError(
+                    f"Embedding model {self._model_name!r} produces {dim}-dimensional "
+                    f"vectors, but VECTOR_STORE_CONFIG__EMBEDDING_DIM={self._expected_dim}",
+                    config_key="VECTOR_STORE_CONFIG__EMBEDDING_DIM",
+                )
+            self._model = model
         return self._model
 
     async def embed(self, texts: List[str]) -> List[List[float]]:
@@ -368,5 +379,5 @@ def build_embedder(provider: Optional[str] = None) -> BaseEmbedder:
     logger.info("embedder_provider_selected", provider=name, resolved_class=embedder_cls.__name__)
     if embedder_cls is LocalEmbedder:
         # The configured model, not LocalEmbedder's own default.
-        return LocalEmbedder(cfg.embedding_model)
+        return LocalEmbedder(cfg.embedding_model, expected_dim=cfg.embedding_dim)
     return embedder_cls()

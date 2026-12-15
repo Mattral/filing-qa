@@ -59,3 +59,10 @@ async def test_batch_raises_instead_of_dropping_a_failed_file(tmp_path):
     bad.write_bytes(b"not a pdf")
     with pytest.raises(PDFParsingError, match="Could not parse: broken.pdf"):
         await PyPDFParser().parse_batch([FIXTURE, str(bad)])
+
+
+def test_overlong_line_is_cut_at_a_space_not_inside_a_number():
+    line = ("Revenue was 23,350 million dollars for the quarter. " * 20).strip()
+    pieces = _split_page(line, 100)
+    assert all(len(p) <= 100 for p in pieces)
+    assert all("23,350" in p or "23," not in p for p in pieces)  # never "23,3" | "50"

@@ -26,6 +26,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   and a vector store round-trip job.
 
 ### Fixed
+- Qdrant: chunks with identical text in two places (for example the same boilerplate page in two
+  filings) shared one point ID, so the later one replaced the earlier. Point IDs now combine
+  document, page and text. Collections written by earlier versions should be recreated
+  (re-ingest into an empty collection); otherwise re-ingest adds points next to the old ones.
+- Text-layer parsing splits an overlong line at a space instead of inside a word or number.
 
 - The `local` embedding provider ignored `VECTOR_STORE_CONFIG__EMBEDDING_MODEL` and always loaded
   `BAAI/bge-small-en-v1.5`; it now uses the configured model and reports its real dimension.
