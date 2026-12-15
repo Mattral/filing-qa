@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, List, Optional
@@ -15,7 +16,8 @@ import structlog
 
 from filing_qa.components.base import BaseParser, DocumentElement
 from filing_qa.config import get_config
-from filing_qa.utils.exceptions import PDFParsingError
+from filing_qa.utils.deps import require_package
+from filing_qa.utils.exceptions import ConfigurationError, PDFParsingError
 from filing_qa.utils.telemetry import async_trace_span, record_document_parsed
 
 logger = structlog.get_logger(__name__)
@@ -46,11 +48,35 @@ def _group_by_page(elements: List[Any]) -> List[List[Any]]:
     return groups
 
 
+_PARSER_KEY = "PDF_PARSING_CONFIG__PRIMARY_PARSER"
+
+
 class UnstructuredParser(BaseParser):
     """Parser backed by unstructured.io — good general-purpose baseline."""
 
     def __init__(self) -> None:
         self._cfg = get_config().pdf_parsing_config
+        # Checked here so a missing piece stops startup instead of degrading every parse.
+        require_package(
+            "unstructured.partition.pdf",
+            "PDF parser 'unstructured'",
+            "pip install 'filing-qa[parsing]'",
+            _PARSER_KEY,
+        )
+        if self._cfg.unstructured_strategy == "hi_res":
+            require_package(
+                "unstructured_inference",
+                "PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY=hi_res",
+                "pip install 'filing-qa[parsing]'",
+                "PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY",
+            )
+            if shutil.which("tesseract") is None:
+                raise ConfigurationError(
+                    "PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY=hi_res needs the tesseract "
+                    "OCR binary on PATH (apt-get install tesseract-ocr), or set the strategy "
+                    "to 'fast'",
+                    config_key="PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY",
+                )
 
     @property
     def name(self) -> str:
@@ -218,6 +244,14 @@ class UnstructuredParser(BaseParser):
 class DoclingParser(BaseParser):
     """IBM Docling parser — superior table/layout extraction."""
 
+    def __init__(self) -> None:
+        require_package(
+            "docling.document_converter",
+            "PDF parser 'docling'",
+            "pip install 'filing-qa[docling]'",
+            _PARSER_KEY,
+        )
+
     @property
     def name(self) -> str:
         return "docling"
@@ -226,13 +260,7 @@ class DoclingParser(BaseParser):
         return await asyncio.to_thread(self._parse_sync, file_path, tenant_id)
 
     def _parse_sync(self, file_path: str, tenant_id: Optional[str]) -> List[DocumentElement]:
-        try:
-            from docling.document_converter import DocumentConverter
-        except ImportError:
-            logger.warning("docling_not_installed", detail="pip install docling")
-            return UnstructuredParser().parse_batch.__func__(
-                UnstructuredParser(), [file_path], tenant_id
-            )
+        from docling.document_converter import DocumentConverter
 
         converter = DocumentConverter()
         result = converter.convert(file_path)
@@ -266,36 +294,30 @@ class DoclingParser(BaseParser):
         tasks = [self.parse(fp, tenant_id=tenant_id) for fp in file_paths]
         results = await asyncio.gather(*tasks, return_exceptions=True)
         elements: List[DocumentElement] = []
+        failed = []
         for fp, result in zip(file_paths, results, strict=True):
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
                 logger.error("docling_batch_file_failed", file=fp, error=str(result))
+                failed.append(Path(fp).name)
             else:
                 elements.extend(result)
+        if failed:
+            raise PDFParsingError(f"Could not parse: {', '.join(failed)}")
         return elements
 
 
 def build_parser(provider: Optional[str] = None) -> BaseParser:
-    """Factory: return the parser specified in config or by argument."""
-    cfg = get_config().pdf_parsing_config
-    name = provider or cfg.primary_parser
+    """Factory: the parser named in config or by argument. Unknown names raise."""
+    name = provider or get_config().pdf_parsing_config.primary_parser
+    if name == "unstructured":
+        return UnstructuredParser()
     if name == "docling":
         return DoclingParser()
-    return UnstructuredParser()
+    if name == "marker":
+        from filing_qa.components.parser.marker_adapter import MarkerParser
 
-
-# Re-import Marker adapter so it's available from the package
-try:
-    from filing_qa.components.parser.marker_adapter import MarkerParser
-
-    def build_parser(provider: Optional[str] = None) -> BaseParser:
-        """Factory: return the parser specified in config or by argument."""
-        cfg = get_config().pdf_parsing_config
-        name = provider or cfg.primary_parser
-        if name == "docling":
-            return DoclingParser()
-        if name == "marker":
-            return MarkerParser()
-        return UnstructuredParser()
-
-except ImportError:
-    pass  # MarkerParser already has graceful fallback
+        return MarkerParser()
+    raise ConfigurationError(
+        f"Unknown PDF parser {name!r}; expected unstructured, docling or marker",
+        config_key=_PARSER_KEY,
+    )

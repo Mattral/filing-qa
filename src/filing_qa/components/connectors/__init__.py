@@ -12,6 +12,8 @@ from typing import AsyncIterator, List, Optional
 
 import structlog
 
+from filing_qa.utils.deps import require_package
+
 logger = structlog.get_logger(__name__)
 
 
@@ -62,6 +64,9 @@ class S3Connector(BaseConnector):
         extensions: Optional[List[str]] = None,
         region: str = "us-east-1",
     ):
+        require_package(
+            "boto3", "S3 connector", "pip install 'filing-qa[connectors]'", "connectors"
+        )
         self._bucket, self._prefix, self._extensions, self._region = (
             bucket,
             prefix,
@@ -83,7 +88,7 @@ class S3Connector(BaseConnector):
             ]
         except Exception as exc:
             logger.error("s3_list_failed", error=str(exc))
-            return []
+            raise
 
     async def stream(self, tenant_id: str = "default") -> AsyncIterator[DiscoveredDocument]:
         try:
@@ -106,8 +111,9 @@ class S3Connector(BaseConnector):
                     metadata={"connector": "s3", "bucket": self._bucket},
                 )
                 os.unlink(local)
-        except ImportError:
-            logger.warning("boto3_not_installed")
+        except Exception as exc:
+            logger.error("s3_stream_failed", bucket=self._bucket, error=str(exc))
+            raise
 
 
 class AzureBlobConnector(BaseConnector):
@@ -118,6 +124,12 @@ class AzureBlobConnector(BaseConnector):
         prefix: str = "",
         extensions: Optional[List[str]] = None,
     ):
+        require_package(
+            "azure.storage.blob",
+            "Azure Blob connector",
+            "pip install 'filing-qa[connectors]'",
+            "connectors",
+        )
         self._conn_str, self._container, self._prefix = connection_string, container, prefix
         self._extensions = extensions or [".pdf"]
 
@@ -133,9 +145,9 @@ class AzureBlobConnector(BaseConnector):
                 )
                 if any(b.name.endswith(e) for e in self._extensions)
             ]
-        except ImportError:
-            logger.warning("azure_storage_not_installed")
-            return []
+        except Exception as exc:
+            logger.error("azure_list_failed", container=self._container, error=str(exc))
+            raise
 
     async def stream(self, tenant_id: str = "default") -> AsyncIterator[DiscoveredDocument]:
         try:
@@ -164,8 +176,9 @@ class AzureBlobConnector(BaseConnector):
                     metadata={"connector": "azure_blob"},
                 )
                 os.unlink(local)
-        except ImportError:
-            logger.warning("azure_storage_not_installed")
+        except Exception as exc:
+            logger.error("azure_stream_failed", container=self._container, error=str(exc))
+            raise
 
 
 # GCS connector — lazy import so google-cloud-storage is optional

@@ -1,4 +1,4 @@
-"""Vector store implementations: DeepLake, PGVector, Qdrant, Chroma.
+"""Vector store implementations: Qdrant (default), pgvector, DeepLake, in-memory.
 
 All implement BaseVectorStore with multi-tenant namespace isolation.
 """
@@ -13,6 +13,7 @@ import structlog
 from filing_qa.components.base import BaseVectorStore, DocumentElement, RetrievedChunk
 from filing_qa.components.vector_store._deps import require_package
 from filing_qa.config import get_config
+from filing_qa.utils.exceptions import ConfigurationError
 
 logger = structlog.get_logger(__name__)
 
@@ -229,9 +230,9 @@ def build_vector_store(provider: Optional[str] = None) -> BaseVectorStore:
         from filing_qa.components.vector_store.qdrant_adapter import QdrantAdapter
 
         return QdrantAdapter()
-    if name == "chroma":
-        logger.warning(
-            "chroma_not_implemented", fallback="deeplake", detail="Chroma adapter planned v2.1"
-        )
+    if name == "deeplake":
         return DeepLakeVectorStoreAdapter()
-    return DeepLakeVectorStoreAdapter()
+    raise ConfigurationError(
+        f"Unknown vector store provider {name!r}; expected qdrant, pgvector, deeplake or memory",
+        config_key="VECTOR_STORE_CONFIG__PROVIDER",
+    )

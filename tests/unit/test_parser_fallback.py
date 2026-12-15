@@ -44,6 +44,8 @@ def fake_unstructured(monkeypatch):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     monkeypatch.setitem(sys.modules, "unstructured.partition.pdf", pdf_mod)
     monkeypatch.setitem(sys.modules, "unstructured.chunking.title", title_mod)
+    monkeypatch.setitem(sys.modules, "unstructured_inference", types.ModuleType("ui"))
+    monkeypatch.setattr("filing_qa.components.parser.shutil.which", lambda n: f"/usr/bin/{n}")
     return partition
 
 
@@ -187,3 +189,57 @@ async def test_images_are_extracted_next_to_the_pdf_where_vision_looks(
         (pdf_image_dir(str(pdf)) / name).write_bytes(b"x")
     found = await RAGPipeline()._collect_images([str(pdf)])
     assert [Path(p).name for p in found] == ["figure-1-1.jpg", "figure-2-1.png"]
+
+
+# ── Configured but unavailable: fail at construction ─────────────────────────
+
+
+def test_missing_unstructured_fails_at_construction(monkeypatch, parser_env):
+    from filing_qa.utils.exceptions import ConfigurationError
+
+    monkeypatch.setitem(sys.modules, "unstructured.partition.pdf", None)
+    with pytest.raises(ConfigurationError, match="filing-qa\\[parsing\\]"):
+        parser_env()
+
+
+def test_hi_res_without_tesseract_fails_at_construction(fake_unstructured, parser_env, monkeypatch):
+    from filing_qa.utils.exceptions import ConfigurationError
+
+    monkeypatch.setattr("filing_qa.components.parser.shutil.which", lambda n: None)
+    with pytest.raises(ConfigurationError, match="tesseract"):
+        parser_env()
+
+
+def test_fast_strategy_needs_neither_tesseract_nor_inference(
+    fake_unstructured, parser_env, monkeypatch
+):
+    monkeypatch.setattr("filing_qa.components.parser.shutil.which", lambda n: None)
+    monkeypatch.setitem(sys.modules, "unstructured_inference", None)
+    assert parser_env(PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY="fast").variant == (
+        "unstructured/fast"
+    )
+
+
+@pytest.mark.parametrize(
+    "parser, module, hint",
+    [
+        ("docling", "docling.document_converter", "filing-qa[docling]"),
+        ("marker", "marker", "pip install marker-pdf"),
+    ],
+)
+def test_alternative_parser_without_package_fails(monkeypatch, parser, module, hint):
+    from filing_qa.components.parser import build_parser
+    from filing_qa.utils.exceptions import ConfigurationError
+
+    monkeypatch.setitem(sys.modules, module, None)
+    with pytest.raises(ConfigurationError) as info:
+        build_parser(parser)
+    assert hint in str(info.value)
+
+
+def test_unknown_parser_is_rejected():
+    from filing_qa.components.parser import build_parser
+    from filing_qa.utils.exceptions import ConfigurationError
+
+    with pytest.raises(ConfigurationError, match="Unknown PDF parser"):
+        build_parser("pdfplumber")

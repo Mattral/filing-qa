@@ -7,6 +7,10 @@ from typing import List, Optional
 import structlog
 
 from filing_qa.components.base import BaseReranker, RetrievedChunk
+from filing_qa.utils.deps import require_package
+from filing_qa.utils.exceptions import ConfigurationError
+
+_KEY = "RERANKER_CONFIG__PROVIDER"
 
 logger = structlog.get_logger(__name__)
 
@@ -19,22 +23,21 @@ class CrossEncoderReranker(BaseReranker):
     """
 
     def __init__(self, model_name: str = "cross-encoder/ms-marco-MiniLM-L-6-v2") -> None:
+        require_package(
+            "sentence_transformers",
+            "Reranker 'cross_encoder'",
+            "pip install 'filing-qa[local-models]'",
+            _KEY,
+        )
         self._model_name = model_name
-        self._model = None  # Lazy-loaded
+        self._model = None  # Lazy-loaded (downloads the model on first use)
 
     def _get_model(self):
         if self._model is None:
-            try:
-                from sentence_transformers import CrossEncoder
+            from sentence_transformers import CrossEncoder
 
-                self._model = CrossEncoder(self._model_name)
-                logger.info("cross_encoder_loaded", model=self._model_name)
-            except ImportError:
-                logger.warning(
-                    "sentence_transformers_not_installed",
-                    detail="pip install sentence-transformers",
-                )
-                return None
+            self._model = CrossEncoder(self._model_name)
+            logger.info("cross_encoder_loaded", model=self._model_name)
         return self._model
 
     @property
@@ -53,9 +56,6 @@ class CrossEncoderReranker(BaseReranker):
             return []
 
         model = self._get_model()
-        if model is None:
-            return chunks[:top_n]
-
         pairs = [[query, chunk.text] for chunk in chunks]
         scores = await asyncio.to_thread(model.predict, pairs)
 
@@ -70,21 +70,28 @@ class CohereReranker(BaseReranker):
     """Cohere Rerank API-based reranker (high quality, cloud)."""
 
     def __init__(self, model: str = "rerank-english-v3.0") -> None:
+        from filing_qa.config import get_config
+
+        require_package("cohere", "Reranker 'cohere'", "pip install 'filing-qa[cohere]'", _KEY)
+        if not get_config().cohere_api_key:
+            raise ConfigurationError(
+                "Reranker 'cohere' needs COHERE_API_KEY", config_key="COHERE_API_KEY"
+            )
         self._model = model
         self._client = None
 
     def _get_client(self):
         if self._client is None:
-            try:
-                import cohere
+            import cohere
 
-                from filing_qa.config import get_config
+            from filing_qa.config import get_config
 
-                api_key = get_config().cohere_api_key
-                if api_key:
-                    self._client = cohere.Client(api_key.get_secret_value())
-            except Exception as exc:
-                logger.warning("cohere_client_init_failed", error=str(exc))
+            api_key = get_config().cohere_api_key
+            if api_key is None:
+                raise ConfigurationError(
+                    "Reranker 'cohere' needs COHERE_API_KEY", config_key="COHERE_API_KEY"
+                )
+            self._client = cohere.Client(api_key.get_secret_value())
         return self._client
 
     @property
@@ -100,9 +107,6 @@ class CohereReranker(BaseReranker):
         import asyncio
 
         client = self._get_client()
-        if not client:
-            return chunks[:top_n]
-
         docs = [chunk.text for chunk in chunks]
         response = await asyncio.to_thread(
             client.rerank,
@@ -142,6 +146,7 @@ def build_reranker(provider: str, model: Optional[str] = None) -> BaseReranker:
         return CohereReranker(model or "rerank-english-v3.0")
     elif provider == "none":
         return NoOpReranker()
-    else:
-        logger.warning("unknown_reranker_provider", provider=provider, fallback="cross_encoder")
-        return CrossEncoderReranker()
+    raise ConfigurationError(
+        f"Unknown reranker provider {provider!r}; expected cross_encoder, cohere or none",
+        config_key=_KEY,
+    )

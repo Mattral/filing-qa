@@ -36,22 +36,18 @@ class GCSConnector(BaseConnector):
         extensions: Optional[List[str]] = None,
         project: Optional[str] = None,
     ) -> None:
+        from filing_qa.utils.deps import require_package
+
+        require_package(
+            "google.cloud.storage",
+            "GCS connector",
+            "pip install 'filing-qa[connectors]'",
+            "connectors",
+        )
         self._bucket_name = bucket
         self._prefix = prefix
         self._extensions = extensions or [".pdf", ".docx", ".txt"]
         self._project = project
-
-    def _check_deps(self) -> bool:
-        try:
-            from google.cloud import storage  # noqa: F401
-
-            return True
-        except ImportError:
-            logger.warning(
-                "google_cloud_storage_not_installed",
-                detail="pip install google-cloud-storage",
-            )
-            return False
 
     def _get_client(self):
         from google.cloud import storage
@@ -59,8 +55,6 @@ class GCSConnector(BaseConnector):
         return storage.Client(project=self._project)
 
     async def list_uris(self) -> List[str]:
-        if not self._check_deps():
-            return []
         try:
             client = await asyncio.to_thread(self._get_client)
             blobs = await asyncio.to_thread(
@@ -74,11 +68,9 @@ class GCSConnector(BaseConnector):
             ]
         except Exception as exc:
             logger.error("gcs_list_failed", bucket=self._bucket_name, error=str(exc))
-            return []
+            raise
 
     async def stream(self, tenant_id: str = "default") -> AsyncIterator[DiscoveredDocument]:
-        if not self._check_deps():
-            return
         try:
             client = await asyncio.to_thread(self._get_client)
             blobs = await asyncio.to_thread(
@@ -108,7 +100,6 @@ class GCSConnector(BaseConnector):
                     },
                 )
                 os.unlink(local_path)
-        except ImportError:
-            logger.warning("google_cloud_storage_not_installed")
         except Exception as exc:
             logger.error("gcs_stream_failed", error=str(exc))
+            raise

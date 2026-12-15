@@ -69,7 +69,7 @@ class OpenAIEmbedder(BaseEmbedder):
         cache_cfg = get_config().cache_config
         self._cache: Optional[RedisEmbeddingCache] = (
             RedisEmbeddingCache(cache_cfg.redis_url, cache_cfg.embedding_cache_ttl_seconds)
-            if cache_cfg.enabled
+            if cache_cfg.enabled and cache_cfg.backend == "redis"
             else None
         )
         self._model = self._cfg.embedding_model
@@ -176,7 +176,7 @@ class VoyageEmbedder(BaseEmbedder):
         cache_cfg = get_config().cache_config
         self._cache: Optional[RedisEmbeddingCache] = (
             RedisEmbeddingCache(cache_cfg.redis_url, cache_cfg.embedding_cache_ttl_seconds)
-            if cache_cfg.enabled
+            if cache_cfg.enabled and cache_cfg.backend == "redis"
             else None
         )
 
@@ -248,7 +248,7 @@ class CohereEmbedder(BaseEmbedder):
         cache_cfg = get_config().cache_config
         self._cache: Optional[RedisEmbeddingCache] = (
             RedisEmbeddingCache(cache_cfg.redis_url, cache_cfg.embedding_cache_ttl_seconds)
-            if cache_cfg.enabled
+            if cache_cfg.enabled and cache_cfg.backend == "redis"
             else None
         )
 

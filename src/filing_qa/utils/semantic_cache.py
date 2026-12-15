@@ -81,7 +81,7 @@ class SemanticQueryCache:
 
     def __init__(
         self,
-        redis_url: str = "redis://localhost:6379/0",
+        redis_url: Optional[str] = "redis://localhost:6379/0",
         threshold: float = 0.92,
         ttl_seconds: int = 3600,
         max_entries_per_tenant: int = 500,
@@ -96,7 +96,7 @@ class SemanticQueryCache:
         self._memory_store: Dict[str, List[SemanticCacheEntry]] = {}
 
     def _get_client(self):
-        if self._client is None:
+        if self._client is None and self._url:  # no URL: memory backend
             try:
                 import redis.asyncio as aioredis
 
@@ -252,7 +252,8 @@ def build_semantic_cache(config: Optional[Any] = None) -> Optional[SemanticQuery
         return None
 
     return SemanticQueryCache(
-        redis_url=config.redis_url,
+        # CACHE_CONFIG__BACKEND=memory keeps the cache in process; it used to try Redis anyway.
+        redis_url=config.redis_url if config.backend == "redis" else None,
         threshold=config.semantic_cache_threshold,
         ttl_seconds=config.query_cache_ttl_seconds,
     )

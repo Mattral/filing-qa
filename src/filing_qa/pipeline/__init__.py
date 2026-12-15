@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 from filing_qa.components.base import GeneratedAnswer, RetrievedChunk
 from filing_qa.components.guardrails import FinancialGuardrails, PIIRedactor
@@ -101,6 +102,30 @@ class _QueryState:
         }
 
 
+async def _require_redis(url: str) -> None:
+    """Fail startup if caching is configured on Redis and Redis is unreachable."""
+    from filing_qa.utils.exceptions import ConfigurationError
+
+    parsed = urlparse(url)
+    # Never echo credentials: host and port, or the socket path for unix:// URLs.
+    where = f"{parsed.hostname}:{parsed.port or 6379}" if parsed.hostname else parsed.path or "?"
+    try:
+        import redis.asyncio as aioredis
+
+        client = aioredis.from_url(url, socket_connect_timeout=3, socket_timeout=3)
+        try:
+            await client.ping()
+        finally:
+            await client.aclose()
+    except Exception as exc:
+        raise ConfigurationError(
+            f"CACHE_CONFIG__ENABLED=true with backend redis, but Redis at {where} is "
+            f"unreachable ({type(exc).__name__}). Start Redis, or set "
+            "CACHE_CONFIG__BACKEND=memory or CACHE_CONFIG__ENABLED=false.",
+            config_key="CACHE_CONFIG__REDIS_URL",
+        ) from exc
+
+
 def _source_entries(chunks: List[Any]) -> List[Dict[str, Any]]:
     return [
         {
@@ -154,6 +179,9 @@ class RAGPipeline:
     ) -> None:
         self._config = config or get_config()
         self._parser = parser
+        # Set by create(): build the configured parser on first ingest, so query-only
+        # deployments do not need the parsing stack installed.
+        self._parser_factory: Optional[Any] = None
         self._vision = vision_describer
         self._embedder = embedder
         self._vector_store = vector_store
@@ -205,6 +233,17 @@ class RAGPipeline:
     async def create(cls, config=None, **kwargs) -> RAGPipeline:
         """Factory that wires default components from config."""
         cfg = config or get_config()
+        # Configured features must be available at startup (see utils/deps.py).
+        if cfg.enable_colpali:
+            from filing_qa.utils.exceptions import ConfigurationError
+
+            raise ConfigurationError(
+                "ENABLE_COLPALI=true, but ColPali is not wired into retrieval and has no "
+                "installable extra. Unset ENABLE_COLPALI.",
+                config_key="ENABLE_COLPALI",
+            )
+        if cfg.cache_config.enabled and cfg.cache_config.backend == "redis":
+            await _require_redis(cfg.cache_config.redis_url)
         try:
             from filing_qa.components.embedder import build_embedder
             from filing_qa.components.generator import build_generator
@@ -220,7 +259,12 @@ class RAGPipeline:
             vector_store = kwargs.get("vector_store") or build_vector_store(
                 cfg.vector_store_config.provider
             )
-            reranker = kwargs.get("reranker") or build_reranker(cfg.reranker_config.provider)
+            # A disabled reranker is not built, so its package is not required.
+            reranker = kwargs.get("reranker") or (
+                build_reranker(cfg.reranker_config.provider)
+                if cfg.retriever_config.enable_reranker
+                else build_reranker("none")
+            )
             # Explicit None checks: an empty BM25Index is falsy (it defines __len__).
             bm25_index = kwargs.get("bm25_index")
             if bm25_index is None:
@@ -250,7 +294,7 @@ class RAGPipeline:
                     detail="set ENABLE_KNOWLEDGE_GRAPH=true to build and use the graph",
                 )
             pipeline = cls(
-                parser=kwargs.get("parser") or build_parser(),
+                parser=kwargs.get("parser"),
                 vision_describer=kwargs.get("vision_describer") or build_vision_describer(),
                 embedder=embedder,
                 vector_store=vector_store,
@@ -267,6 +311,8 @@ class RAGPipeline:
                 ),
                 config=cfg,
             )
+            if pipeline._parser is None:
+                pipeline._parser_factory = build_parser
         except ImportError as exc:
             logger.warning(
                 "component_import_failed", error=str(exc), detail="Using minimal pipeline"
@@ -327,6 +373,8 @@ class RAGPipeline:
             parsers_used: Dict[str, str] = {}
 
             # Parse
+            if self._parser is None and self._parser_factory is not None:
+                self._parser = self._parser_factory()
             if self._parser:
                 elements = await self._parser.parse_batch(to_process, tenant_id=tenant_id)
                 all_elements.extend(elements)
