@@ -19,7 +19,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   silently used DeepLake) and reranker `bge` (silently used the cross-encoder).
 - `CACHE_CONFIG__BACKEND=memory` is honored: the semantic cache no longer tries Redis first.
 
-### Changed (may need action)
 - Default vector store is now Qdrant (`VECTOR_STORE_CONFIG__QDRANT_URL`, default
   `http://localhost:6333`; must be an http(s) URL). Helm requires `config.qdrantUrl` (the chart
   does not deploy Qdrant); the Kustomize base has a placeholder the app rejects until set.

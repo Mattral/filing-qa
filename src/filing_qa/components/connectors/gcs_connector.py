@@ -68,7 +68,7 @@ class GCSConnector(BaseConnector):
             ]
         except Exception as exc:
             logger.error("gcs_list_failed", bucket=self._bucket_name, error=str(exc))
-            return []
+            raise
 
     async def stream(self, tenant_id: str = "default") -> AsyncIterator[DiscoveredDocument]:
         try:
@@ -102,3 +102,4 @@ class GCSConnector(BaseConnector):
                 os.unlink(local_path)
         except Exception as exc:
             logger.error("gcs_stream_failed", error=str(exc))
+            raise

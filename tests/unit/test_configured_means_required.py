@@ -65,7 +65,7 @@ def test_unknown_vector_store_is_rejected():
         build_vector_store("chroma")
 
 
-async def _create(**env):
+async def _create():
     from filing_qa.pipeline import RAGPipeline
 
     store = MagicMock()

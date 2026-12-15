@@ -118,3 +118,29 @@ def test_s3_and_azure_fail_at_construction_without_sdk(monkeypatch, factory, mod
     monkeypatch.setitem(sys.modules, module, None)
     with pytest.raises(ConfigurationError, match="filing-qa\\[connectors\\]"):
         factory(connectors)
+
+
+@pytest.mark.asyncio
+async def test_listing_errors_are_raised_not_returned_as_empty(monkeypatch, gcs_sdk):
+    # An empty listing looked like "no documents" when credentials or the bucket were wrong.
+    import filing_qa.components.connectors as connectors
+    from filing_qa.components.connectors.gcs_connector import GCSConnector
+
+    gcs_sdk.Client.side_effect = RuntimeError("403 Forbidden")
+    with pytest.raises(RuntimeError, match="403"):
+        await GCSConnector(bucket="b").list_uris()
+
+    boto3 = types.ModuleType("boto3")
+    boto3.client = MagicMock(side_effect=RuntimeError("ExpiredToken"))
+    monkeypatch.setitem(sys.modules, "boto3", boto3)
+    with pytest.raises(RuntimeError, match="ExpiredToken"):
+        await connectors.S3Connector(bucket="b").list_uris()
+
+    azure = types.ModuleType("azure.storage.blob")
+    azure.BlobServiceClient = MagicMock()
+    azure.BlobServiceClient.from_connection_string.side_effect = ValueError("bad conn str")
+    monkeypatch.setitem(sys.modules, "azure", types.ModuleType("azure"))
+    monkeypatch.setitem(sys.modules, "azure.storage", types.ModuleType("azure.storage"))
+    monkeypatch.setitem(sys.modules, "azure.storage.blob", azure)
+    with pytest.raises(ValueError, match="bad conn str"):
+        await connectors.AzureBlobConnector(connection_string="x", container="c").list_uris()

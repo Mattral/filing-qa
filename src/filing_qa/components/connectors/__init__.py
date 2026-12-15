@@ -88,7 +88,7 @@ class S3Connector(BaseConnector):
             ]
         except Exception as exc:
             logger.error("s3_list_failed", error=str(exc))
-            return []
+            raise
 
     async def stream(self, tenant_id: str = "default") -> AsyncIterator[DiscoveredDocument]:
         try:
@@ -147,7 +147,7 @@ class AzureBlobConnector(BaseConnector):
             ]
         except Exception as exc:
             logger.error("azure_list_failed", container=self._container, error=str(exc))
-            return []
+            raise
 
     async def stream(self, tenant_id: str = "default") -> AsyncIterator[DiscoveredDocument]:
         try:

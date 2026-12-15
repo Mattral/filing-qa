@@ -87,7 +87,10 @@ class CohereReranker(BaseReranker):
             from filing_qa.config import get_config
 
             api_key = get_config().cohere_api_key
-            assert api_key is not None  # checked in __init__
+            if api_key is None:
+                raise ConfigurationError(
+                    "Reranker 'cohere' needs COHERE_API_KEY", config_key="COHERE_API_KEY"
+                )
             self._client = cohere.Client(api_key.get_secret_value())
         return self._client
 

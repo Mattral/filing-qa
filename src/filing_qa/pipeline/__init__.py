@@ -107,7 +107,8 @@ async def _require_redis(url: str) -> None:
     from filing_qa.utils.exceptions import ConfigurationError
 
     parsed = urlparse(url)
-    where = f"{parsed.hostname}:{parsed.port or 6379}"  # never echo credentials
+    # Never echo credentials: host and port, or the socket path for unix:// URLs.
+    where = f"{parsed.hostname}:{parsed.port or 6379}" if parsed.hostname else parsed.path or "?"
     try:
         import redis.asyncio as aioredis
 
