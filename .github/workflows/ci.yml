@@ -198,6 +198,41 @@ jobs:
           /tmp/wheel-venv/bin/filing-qa --help
 
   # ─────────────────────────────────────────────────────────────────────────
+  # FILING_QA_PROFILE=local with only `filing-qa[local]` installed (no torch, no parser
+  # stack, no API server). A stub OpenAI-compatible server on Ollama's port provides
+  # embeddings and chat, so no model and no paid API is used. Doctor, ingest and query
+  # run in separate processes, so the on-disk Qdrant store has to carry the data.
+  local-profile:
+    name: Local Profile Smoke Test
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.13.6"
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install filing-qa[local] from the lockfile
+        run: uv sync --frozen --no-default-groups --extra local
+
+      - name: Start the stub model server on Ollama's port
+        run: |
+          nohup python3 tests/smoke/stub_openai.py 11434 768 > stub.log 2>&1 &
+          for i in $(seq 20); do curl -sf http://127.0.0.1:11434/ && exit 0; sleep 1; done
+          echo "stub model server did not start" && exit 1
+
+      - name: Doctor, ingest and query with the local profile
+        run: uv run --no-sync python tests/smoke/run_local_profile.py
+        env:
+          FILING_QA_PROFILE: local
+
+      - name: Stub log
+        if: always()
+        run: cat stub.log || true
+
+  # ─────────────────────────────────────────────────────────────────────────
   # Builds the image and runs it with the default configuration against Redis and
   # Qdrant service containers. Only two settings differ from the defaults, so no paid
   # API is called: the local embedder, and an OpenAI-compatible stub for the LLM.
