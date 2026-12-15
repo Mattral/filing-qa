@@ -26,7 +26,9 @@ class VisionConfig(BaseModel):
 
 
 class PDFParsingConfig(BaseModel):
-    primary_parser: Literal["unstructured", "docling", "marker"] = "unstructured"
+    # unstructured: layout model + OCR (tables; needs the `parsing` extra and tesseract).
+    # pypdf: text layer only, no extra dependencies. Keep in sync with build_parser().
+    primary_parser: Literal["unstructured", "pypdf", "docling", "marker"] = "unstructured"
     # How the unstructured parser partitions PDFs. hi_res runs the layout model and OCR
     # (needed for tables); fast reads the text layer only.
     unstructured_strategy: Literal["hi_res", "fast", "auto"] = "hi_res"

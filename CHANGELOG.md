@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `PDF_PARSING_CONFIG__PRIMARY_PARSER=pypdf`: a parser with no extra dependencies (text layer only,
+  no table structure or OCR). Long pages are split at line breaks; chunks never span pages.
 - `VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL`: embeddings from any OpenAI-compatible server
   (Ollama, llama.cpp, vLLM, gateways). With `LLM_CONFIG__BASE_URL`, the whole pipeline can run
   on local models with no API key: when a base URL is set, `OPENAI_API_KEY` is optional.

@@ -13,6 +13,7 @@
 | `VECTOR_STORE_CONFIG__PROVIDER` | `qdrant` | `qdrant\|pgvector\|deeplake\|memory` |
 | `VECTOR_STORE_CONFIG__QDRANT_URL` | `http://localhost:6333` | Qdrant server URL; must be http(s). Helm requires `config.qdrantUrl` (the chart does not deploy Qdrant) |
 | `VECTOR_STORE_CONFIG__QDRANT_API_KEY` | — | Qdrant API key, if the server requires one |
+| `PDF_PARSING_CONFIG__PRIMARY_PARSER` | `unstructured` | `unstructured` (layout model + OCR, reads tables; needs the `parsing` extra and `tesseract`) \| `pypdf` (text layer only, no extra dependencies; fast, page-accurate, no table structure or OCR) \| `docling` \| `marker` |
 | `PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY` | `hi_res` | `hi_res` (layout model + OCR, needed for tables) \| `fast` (text layer only) \| `auto` |
 | `PDF_PARSING_CONFIG__FALLBACK_PARSER` | `pypdf` | Parser used when the primary parser fails on a document: `pypdf` (text layer, one element per page) or `none` (the document fails). Each fallback logs `pdf_parser_fallback` (warning, with the exception) and is recorded in the ingest result's `parsers` map and in `rag_documents_parsed_total{parser,fallback_from}` |
 | `DOC_REGISTRY_PATH` | `./data/doc_versions.json` | Document version registry used to skip unchanged documents on re-ingest |
