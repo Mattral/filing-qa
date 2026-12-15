@@ -50,7 +50,7 @@ The request body is the same as `POST /api/v1/query`. The response is `text/even
 | `error` | `{"error": "..."}` | The pipeline failed mid-stream |
 
 ```bash
-curl -N -X POST http://localhost:8000/api/v1/query/stream \
+curl -N -X POST http://localhost:8000/api/v1/query/stream -H "X-API-Key: $RAG_API_MASTER_KEY" \
   -H "Content-Type: application/json" -H "X-API-Key: $RAG_API_KEY" \
   -d '{"query": "What was Tesla gross margin in Q3 2023?", "tenant_id": "demo"}'
 ```

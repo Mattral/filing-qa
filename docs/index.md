@@ -35,8 +35,8 @@ git clone https://github.com/Mattral/filing-qa
 cd filing-qa
 cp .env.example .env
 docker compose up -d
-curl -X POST http://localhost:8000/api/v1/ingest -F "file=@your_10k.pdf"
-curl -X POST http://localhost:8000/api/v1/query \
+curl -X POST http://localhost:8000/api/v1/ingest -H "X-API-Key: $RAG_API_MASTER_KEY" -F "file=@your_10k.pdf"
+curl -X POST http://localhost:8000/api/v1/query -H "X-API-Key: $RAG_API_MASTER_KEY" \
   -H "Content-Type: application/json" \
   -d '{"query": "What was gross margin in Q3 2023?"}'
 ```

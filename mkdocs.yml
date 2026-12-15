@@ -67,6 +67,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Choose Your Setup: choose-your-setup.md
   - Quickstart:
     - Local Setup: quickstart/local.md
     - Docker: quickstart/docker.md

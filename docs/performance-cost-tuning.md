@@ -100,7 +100,7 @@ VECTOR_STORE_CONFIG__EMBEDDING_MODEL=local
 curl http://localhost:9090/api/v1/query?query=increase(rag_query_cost_usd_total[1h])
 
 # Per-tenant usage via API
-curl http://localhost:8000/api/v1/tenants/acme/usage
+curl http://localhost:8000/api/v1/tenants/acme/usage -H "X-API-Key: $RAG_API_MASTER_KEY"
 ```
 
 Set Prometheus alerts for cost burn rate:
