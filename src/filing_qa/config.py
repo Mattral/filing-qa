@@ -52,6 +52,9 @@ class VectorStoreConfig(BaseModel):
     connection_string: Optional[str] = None
     # Qdrant (the default provider). Deployments must point this at their own Qdrant.
     qdrant_url: str = "http://localhost:6333"
+    # Qdrant local mode: a folder on disk instead of a server (one process only). When set,
+    # qdrant_url is not used.
+    qdrant_path: Optional[str] = None
     qdrant_api_key: Optional[SecretStr] = None
     collection_name: str = "rag_financial"
     embedding_model: str = "text-embedding-3-small"

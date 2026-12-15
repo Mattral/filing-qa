@@ -6,6 +6,7 @@ the exact text, source, chunk id and page number that were written.
 
 - deeplake runs when the package is installed (local dataset in a temp dir).
 - qdrant runs when TEST_QDRANT_URL points at a Qdrant server.
+- qdrant-local runs when qdrant-client is installed (Qdrant local mode, a folder, no server).
 - pgvector runs when TEST_PGVECTOR_DSN points at Postgres with the vector extension.
 
 CI provides the servers as service containers; locally these cases are skipped
@@ -79,6 +80,12 @@ BACKENDS = [
         marks=_skip_unless(bool(os.environ.get("TEST_QDRANT_URL")), "TEST_QDRANT_URL not set"),
     ),
     pytest.param(
+        "qdrant-local",
+        marks=_skip_unless(
+            importlib.util.find_spec("qdrant_client") is not None, "qdrant-client not installed"
+        ),
+    ),
+    pytest.param(
         "pgvector",
         marks=_skip_unless(bool(os.environ.get("TEST_PGVECTOR_DSN")), "TEST_PGVECTOR_DSN not set"),
     ),
@@ -96,6 +103,10 @@ def backend_env(request, tmp_path, monkeypatch):
         monkeypatch.setenv("VECTOR_STORE_CONFIG__DATASET_PATH", str(tmp_path / name))
     elif provider == "qdrant":
         monkeypatch.setenv("VECTOR_STORE_CONFIG__QDRANT_URL", os.environ["TEST_QDRANT_URL"])
+    elif provider == "qdrant-local":
+        # Local mode: a folder on disk, no server.
+        monkeypatch.setenv("VECTOR_STORE_CONFIG__PROVIDER", "qdrant")
+        monkeypatch.setenv("VECTOR_STORE_CONFIG__QDRANT_PATH", str(tmp_path / name))
     elif provider == "pgvector":
         monkeypatch.setenv(
             "VECTOR_STORE_CONFIG__CONNECTION_STRING", os.environ["TEST_PGVECTOR_DSN"]
@@ -108,7 +119,7 @@ def backend_env(request, tmp_path, monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("backend_env", BACKENDS, indirect=True)
 async def test_upsert_query_reopen_query(backend_env):
-    provider = backend_env
+    provider = "qdrant" if backend_env == "qdrant-local" else backend_env
     tenant = "acme"
 
     store = build_vector_store(provider)
@@ -129,3 +140,30 @@ async def test_upsert_query_reopen_query(backend_env):
     assert sorted(c.chunk_id for c in second) == ["hash-0", "hash-1", "hash-2"]
     for chunk in second:
         _assert_chunk(chunk, int(chunk.chunk_id.split("-")[1]))
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    importlib.util.find_spec("qdrant_client") is None, reason="qdrant-client not installed"
+)
+async def test_qdrant_local_mode_persists_to_disk(tmp_path, monkeypatch):
+    """Data written in local mode is read back by a new client after the first one closes."""
+    from filing_qa.components.vector_store import qdrant_adapter
+
+    monkeypatch.setenv("VECTOR_STORE_CONFIG__PROVIDER", "qdrant")
+    monkeypatch.setenv("VECTOR_STORE_CONFIG__EMBEDDING_DIM", str(DIM))
+    monkeypatch.setenv("VECTOR_STORE_CONFIG__QDRANT_PATH", str(tmp_path / "qdrant"))
+    monkeypatch.setattr(qdrant_adapter, "_LOCAL_CLIENTS", {})
+    reset_config()
+
+    store = build_vector_store("qdrant")
+    await store.initialize(tenant_id="acme")
+    await store.upsert(_elements("acme"), [_vec(i) for i in range(len(CHUNKS))], tenant_id="acme")
+    await store._get_async_client().close()
+    qdrant_adapter._LOCAL_CLIENTS.clear()  # as if the process restarted
+
+    reopened = build_vector_store("qdrant")
+    hits = await reopened.search(_vec(1), top_k=1, tenant_id="acme")
+    _assert_chunk(hits[0], 1)
+    await reopened._get_async_client().close()
+    reset_config()

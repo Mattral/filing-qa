@@ -12,6 +12,7 @@
 | `VISION_CONFIG__PROVIDER` | `openai` | `openai\|qwen2-vl\|pixtral` |
 | `VECTOR_STORE_CONFIG__PROVIDER` | `qdrant` | `qdrant\|pgvector\|deeplake\|memory` |
 | `VECTOR_STORE_CONFIG__QDRANT_URL` | `http://localhost:6333` | Qdrant server URL; must be http(s). Helm requires `config.qdrantUrl` (the chart does not deploy Qdrant) |
+| `VECTOR_STORE_CONFIG__QDRANT_PATH` | — | Qdrant local mode: store data in this folder with no Qdrant server. One process only (the folder is locked); use the server for several processes or replicas. When set, `QDRANT_URL` is not used |
 | `VECTOR_STORE_CONFIG__QDRANT_API_KEY` | — | Qdrant API key, if the server requires one |
 | `PDF_PARSING_CONFIG__PRIMARY_PARSER` | `unstructured` | `unstructured` (layout model + OCR, reads tables; needs the `parsing` extra and `tesseract`) \| `pypdf` (text layer only, no extra dependencies; fast, page-accurate, no table structure or OCR) \| `docling` \| `marker` |
 | `PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY` | `hi_res` | `hi_res` (layout model + OCR, needed for tables) \| `fast` (text layer only) \| `auto` |

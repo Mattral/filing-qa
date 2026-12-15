@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `VECTOR_STORE_CONFIG__QDRANT_PATH`: Qdrant local mode, a folder on disk with no server (one
+  process). Covered by the real round-trip test, including reading data back after a restart.
 - `PDF_PARSING_CONFIG__PRIMARY_PARSER=pypdf`: a parser with no extra dependencies (text layer only,
   no table structure or OCR). Long pages are split at line breaks; chunks never span pages.
 - `VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL`: embeddings from any OpenAI-compatible server
