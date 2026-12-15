@@ -179,6 +179,9 @@ class RAGPipeline:
     ) -> None:
         self._config = config or get_config()
         self._parser = parser
+        # Set by create(): build the configured parser on first ingest, so query-only
+        # deployments do not need the parsing stack installed.
+        self._parser_factory: Optional[Any] = None
         self._vision = vision_describer
         self._embedder = embedder
         self._vector_store = vector_store
@@ -291,7 +294,7 @@ class RAGPipeline:
                     detail="set ENABLE_KNOWLEDGE_GRAPH=true to build and use the graph",
                 )
             pipeline = cls(
-                parser=kwargs.get("parser") or build_parser(),
+                parser=kwargs.get("parser"),
                 vision_describer=kwargs.get("vision_describer") or build_vision_describer(),
                 embedder=embedder,
                 vector_store=vector_store,
@@ -308,6 +311,8 @@ class RAGPipeline:
                 ),
                 config=cfg,
             )
+            if pipeline._parser is None:
+                pipeline._parser_factory = build_parser
         except ImportError as exc:
             logger.warning(
                 "component_import_failed", error=str(exc), detail="Using minimal pipeline"
@@ -368,6 +373,8 @@ class RAGPipeline:
             parsers_used: Dict[str, str] = {}
 
             # Parse
+            if self._parser is None and self._parser_factory is not None:
+                self._parser = self._parser_factory()
             if self._parser:
                 elements = await self._parser.parse_batch(to_process, tenant_id=tenant_id)
                 all_elements.extend(elements)

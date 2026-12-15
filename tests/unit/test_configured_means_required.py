@@ -123,3 +123,36 @@ async def test_redis_not_required_when_not_configured(monkeypatch, env):
     reset_config()
     pipeline = await _create()
     assert pipeline is not None
+
+
+@pytest.mark.asyncio
+async def test_query_only_startup_does_not_need_the_parser(monkeypatch, tmp_path):
+    """The configured parser is built on first ingest, not at startup."""
+    import sys
+    from unittest.mock import patch
+
+    from filing_qa.pipeline import RAGPipeline
+
+    monkeypatch.setitem(sys.modules, "unstructured.partition.pdf", None)
+    reset_config()
+    store = MagicMock()
+    store.initialize = AsyncMock()
+    pipeline = await RAGPipeline.create(
+        embedder=MagicMock(),
+        vector_store=store,
+        vision_describer=MagicMock(),
+        generator=MagicMock(),
+    )
+    assert pipeline._parser is None  # startup succeeded without unstructured
+
+    pdf = tmp_path / "a.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    with pytest.raises(ConfigurationError, match="unstructured"):
+        await pipeline.ingest([str(pdf)], tenant_id="t", process_vision=False)
+
+    fake_parser = MagicMock()
+    fake_parser.parse_batch = AsyncMock(return_value=[])
+    with patch.object(pipeline, "_parser_factory", return_value=fake_parser) as factory:
+        await pipeline.ingest([str(tmp_path / "b.pdf")], tenant_id="t", process_vision=False)
+    factory.assert_called_once()
+    fake_parser.parse_batch.assert_awaited_once()
