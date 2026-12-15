@@ -28,6 +28,11 @@ tags:
 This Space is a demo of the research prototype at
 [github.com/Mattral/filing-qa](https://github.com/Mattral/filing-qa).
 
+**Run it on your own machine, free:** the `local` profile uses local models through Ollama,
+needs no API key and installs in about 33 MB. See
+[Choose your setup](https://github.com/Mattral/filing-qa/blob/main/docs/choose-your-setup.md)
+for that and the other setups (better table parsing, Docker server, Kubernetes).
+
 ## Features
 
 - **👁️ Vision chart extraction** — GPT-4o / Gemini 2.5 Flash describe charts and graphs into searchable text
