@@ -44,7 +44,8 @@ class PDFParsingConfig(BaseModel):
 
 
 class VectorStoreConfig(BaseModel):
-    provider: Literal["deeplake", "pgvector", "qdrant", "milvus", "chroma", "memory"] = "qdrant"
+    # Keep in sync with build_vector_store() in components/vector_store.
+    provider: Literal["qdrant", "pgvector", "deeplake", "memory"] = "qdrant"
     dataset_path: Optional[str] = None
     connection_string: Optional[str] = None
     # Qdrant (the default provider). Deployments must point this at their own Qdrant.
@@ -86,7 +87,8 @@ class RetrieverConfig(BaseModel):
 
 
 class RerankerConfig(BaseModel):
-    provider: Literal["cohere", "bge", "cross_encoder", "none"] = "cross_encoder"
+    # Keep in sync with build_reranker() in components/reranker.
+    provider: Literal["cross_encoder", "cohere", "none"] = "cross_encoder"
     model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     top_n: int = 5
     batch_size: int = 32

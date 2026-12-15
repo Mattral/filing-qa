@@ -23,10 +23,18 @@
 | `RETRIEVER_CONFIG__GRAPH_WEIGHT` | `0.5` | RRF weight of graph-found chunks relative to hybrid results |
 | `LLM_CONFIG__THINKING_BUDGET_TOKENS` | `1024` | Reasoning-token budget for Gemini thinking models, added on top of `max_tokens` |
 | `LLM_CONFIG__BASE_URL` | — | `openai` provider only: OpenAI-compatible API root (proxy, gateway or local stub). Default `https://api.openai.com/v1` |
-| `RERANKER_CONFIG__PROVIDER` | `cross_encoder` | `cross_encoder\|cohere\|none` |
-| `CACHE_CONFIG__BACKEND` | `redis` | `redis\|memory` |
+| `RERANKER_CONFIG__PROVIDER` | `cross_encoder` | `cross_encoder` (needs the `local-models` extra) \| `cohere` (needs the `cohere` extra and `COHERE_API_KEY`) \| `none`. Not built when `RETRIEVER_CONFIG__ENABLE_RERANKER=false` |
+| `CACHE_CONFIG__BACKEND` | `redis` | `redis\|memory`. With `redis` and `CACHE_CONFIG__ENABLED=true`, startup fails if Redis is unreachable; `memory` never contacts Redis |
 | `RAG_API_MASTER_KEY` | — | API authentication key. If unset, API requests get `401` unless `ENVIRONMENT=development` is set explicitly or `AUTH_DISABLED=true` |
 | `AUTH_DISABLED` | `false` | Accept requests without a key when `RAG_API_MASTER_KEY` is unset (local use only; logs a warning at startup). Ignored when a key is set |
 | `SECURITY_CONFIG__ENABLE_PII_REDACTION` | `true` | Presidio PII redaction |
 | `OBSERVABILITY_CONFIG__OTLP_ENDPOINT` | — | OTel gRPC endpoint |
 | `MULTI_TENANCY_CONFIG__ENABLED` | `true` | Multi-tenant isolation |
+
+## Configured means required
+
+A component that is configured but cannot run stops startup with a message naming the setting
+and the install command. Nothing falls back silently to another component. Examples: a parser,
+reranker, vector store or connector whose package is missing; `PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY=hi_res`
+without the `tesseract` binary; `ENABLE_COLPALI=true` (not wired into retrieval); caching on Redis
+with Redis unreachable. Turn a feature off in config to run without it.

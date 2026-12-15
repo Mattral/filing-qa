@@ -247,6 +247,7 @@ class TestBuildSemanticCacheFactory:
 
         cfg = SimpleNamespace(
             enabled=True,
+            backend="redis",
             semantic_cache_enabled=True,
             redis_url="redis://localhost:6379/0",
             semantic_cache_threshold=0.92,
@@ -255,6 +256,23 @@ class TestBuildSemanticCacheFactory:
         result = build_semantic_cache(cfg)
         assert isinstance(result, SemanticQueryCache)
         assert result._threshold == 0.92
+        assert result._url == "redis://localhost:6379/0"
+
+    def test_memory_backend_never_uses_redis(self):
+        # CACHE_CONFIG__BACKEND=memory used to try Redis first and fall back silently.
+        from types import SimpleNamespace
+
+        cfg = SimpleNamespace(
+            enabled=True,
+            backend="memory",
+            semantic_cache_enabled=True,
+            redis_url="redis://localhost:6379/0",
+            semantic_cache_threshold=0.92,
+            query_cache_ttl_seconds=3600,
+        )
+        result = build_semantic_cache(cfg)
+        assert result._url is None
+        assert result._get_client() is None
 
     def test_reads_from_global_config_when_none_passed(self, monkeypatch):
         monkeypatch.setenv("CACHE_CONFIG__SEMANTIC_CACHE_ENABLED", "true")

@@ -32,6 +32,7 @@ from typing import List, Optional
 import structlog
 
 from filing_qa.components.base import BaseParser, DocumentElement
+from filing_qa.utils.exceptions import PDFParsingError
 
 logger = structlog.get_logger(__name__)
 
@@ -44,6 +45,15 @@ class MarkerParser(BaseParser):
     """
 
     def __init__(self, chunk_size: int = 3800, chunk_overlap: int = 200) -> None:
+        from filing_qa.utils.deps import require_package
+
+        require_package(
+            "marker",
+            "PDF parser 'marker'",
+            "pip install marker-pdf (not part of any extra: marker-pdf requires pillow<11, "
+            "which the `parsing` extra cannot use)",
+            "PDF_PARSING_CONFIG__PRIMARY_PARSER",
+        )
         self._chunk_size = chunk_size
         self._chunk_overlap = chunk_overlap
 
@@ -51,28 +61,7 @@ class MarkerParser(BaseParser):
     def name(self) -> str:
         return "marker"
 
-    def _check_marker(self) -> bool:
-        try:
-            import marker  # noqa: F401
-
-            return True
-        except ImportError:
-            logger.warning(
-                "marker_not_installed",
-                detail="pip install marker-pdf",
-                fallback="UnstructuredParser will be used",
-            )
-            return False
-
     def _parse_sync(self, file_path: str, tenant_id: Optional[str]) -> List[DocumentElement]:
-        if not self._check_marker():
-            # Graceful fallback to unstructured
-            from filing_qa.components.parser import UnstructuredParser
-
-            return asyncio.get_event_loop().run_until_complete(
-                UnstructuredParser().parse(file_path, tenant_id=tenant_id)
-            )
-
         try:
             from marker.convert import convert_single_pdf
             from marker.models import load_all_models
@@ -141,7 +130,10 @@ class MarkerParser(BaseParser):
 
         except Exception as exc:
             logger.error("marker_parse_failed", file=file_path, error=str(exc))
-            return []
+            raise PDFParsingError(
+                f"marker failed on {Path(file_path).name}: {type(exc).__name__}",
+                file_path=file_path,
+            ) from exc
 
     async def parse(self, file_path: str, tenant_id: Optional[str] = None) -> List[DocumentElement]:
         return await asyncio.to_thread(self._parse_sync, file_path, tenant_id)
@@ -152,9 +144,13 @@ class MarkerParser(BaseParser):
         tasks = [self.parse(fp, tenant_id=tenant_id) for fp in file_paths]
         results = await asyncio.gather(*tasks, return_exceptions=True)
         elements: List[DocumentElement] = []
+        failed = []
         for fp, result in zip(file_paths, results, strict=True):
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
                 logger.error("marker_batch_file_failed", file=fp, error=str(result))
+                failed.append(Path(fp).name)
             else:
                 elements.extend(result)
+        if failed:
+            raise PDFParsingError(f"Could not parse: {', '.join(failed)}")
         return elements

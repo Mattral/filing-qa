@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import sys
+import types
+from unittest.mock import MagicMock
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def gcs_sdk(monkeypatch):
+    """Stand-in for google-cloud-storage (optional `connectors` extra)."""
+    google = types.ModuleType("google")
+    cloud = types.ModuleType("google.cloud")
+    storage = types.ModuleType("google.cloud.storage")
+    storage.Client = MagicMock()
+    cloud.storage = storage
+    google.cloud = cloud
+    monkeypatch.setitem(sys.modules, "google", google)
+    monkeypatch.setitem(sys.modules, "google.cloud", cloud)
+    monkeypatch.setitem(sys.modules, "google.cloud.storage", storage)
+    return storage
 
 
 class TestGCSConnectorInit:
@@ -22,25 +39,17 @@ class TestGCSConnectorInit:
         c = GCSConnector(bucket="b", extensions=[".docx", ".txt"])
         assert c._extensions == [".docx", ".txt"]
 
-    def test_check_deps_false_without_library(self):
+    def test_missing_sdk_fails_at_construction(self, monkeypatch):
+        # Used to log a warning and list/stream nothing.
         from filing_qa.components.connectors.gcs_connector import GCSConnector
+        from filing_qa.utils.exceptions import ConfigurationError
 
-        c = GCSConnector(bucket="b")
-        with patch.dict(
-            "sys.modules", {"google": None, "google.cloud": None, "google.cloud.storage": None}
-        ):
-            assert c._check_deps() is False
+        monkeypatch.setitem(sys.modules, "google.cloud.storage", None)
+        with pytest.raises(ConfigurationError, match="filing-qa\\[connectors\\]"):
+            GCSConnector(bucket="b")
 
 
 class TestGCSConnectorListUris:
-    @pytest.mark.asyncio
-    async def test_returns_empty_without_deps(self):
-        from filing_qa.components.connectors.gcs_connector import GCSConnector
-
-        c = GCSConnector(bucket="b")
-        with patch.object(c, "_check_deps", return_value=False):
-            assert await c.list_uris() == []
-
     @pytest.mark.asyncio
     async def test_filters_by_extension_and_skips_directories(self):
         from filing_qa.components.connectors.gcs_connector import GCSConnector
@@ -72,17 +81,6 @@ class TestGCSConnectorListUris:
 
 
 class TestGCSConnectorStream:
-    @pytest.mark.asyncio
-    async def test_yields_nothing_without_deps(self):
-        from filing_qa.components.connectors.gcs_connector import GCSConnector
-
-        c = GCSConnector(bucket="b")
-        docs = []
-        with patch.object(c, "_check_deps", return_value=False):
-            async for doc in c.stream():
-                docs.append(doc)
-        assert docs == []
-
     def test_discovered_doc_metadata_structure(self):
         from filing_qa.components.connectors import DiscoveredDocument
 
@@ -101,3 +99,22 @@ class TestGCSConnectorStream:
         from filing_qa.components.connectors import GCSConnector
 
         assert GCSConnector is not None
+
+
+@pytest.mark.parametrize(
+    "factory, module",
+    [
+        (lambda c: c.S3Connector(bucket="b"), "boto3"),
+        (
+            lambda c: c.AzureBlobConnector(connection_string="x", container="c"),
+            "azure.storage.blob",
+        ),
+    ],
+)
+def test_s3_and_azure_fail_at_construction_without_sdk(monkeypatch, factory, module):
+    import filing_qa.components.connectors as connectors
+    from filing_qa.utils.exceptions import ConfigurationError
+
+    monkeypatch.setitem(sys.modules, module, None)
+    with pytest.raises(ConfigurationError, match="filing-qa\\[connectors\\]"):
+        factory(connectors)

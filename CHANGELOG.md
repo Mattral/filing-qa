@@ -6,6 +6,20 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed (may need action)
+- Configured components that cannot run now stop startup instead of degrading silently:
+  - Parsers: `unstructured` (and, for hi_res, `unstructured_inference` and the `tesseract` binary),
+    `docling` and `marker` must be installed when selected; no silent swap to another parser.
+    A failed document in a batch raises instead of being dropped.
+  - Rerankers: `cross_encoder` needs sentence-transformers; `cohere` needs the package and
+    `COHERE_API_KEY`. Unknown providers raise instead of becoming the cross-encoder.
+  - S3, Azure Blob and GCS connectors need their SDK at construction.
+  - `ENABLE_COLPALI=true` stops startup: ColPali is not wired into retrieval.
+  - With caching enabled on Redis, pipeline creation checks Redis and fails if it is unreachable.
+- Removed config values with no implementation: vector stores `milvus` and `chroma` (they
+  silently used DeepLake) and reranker `bge` (silently used the cross-encoder).
+- `CACHE_CONFIG__BACKEND=memory` is honored: the semantic cache no longer tries Redis first.
+
+### Changed (may need action)
 - Default vector store is now Qdrant (`VECTOR_STORE_CONFIG__QDRANT_URL`, default
   `http://localhost:6333`; must be an http(s) URL). Helm requires `config.qdrantUrl` (the chart
   does not deploy Qdrant); the Kustomize base has a placeholder the app rejects until set.
