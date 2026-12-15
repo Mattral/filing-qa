@@ -16,9 +16,13 @@ import structlog
 
 from filing_qa.components.base import BaseEmbedder
 from filing_qa.config import get_config
+from filing_qa.utils.deps import require_package
+from filing_qa.utils.exceptions import ConfigurationError
 from filing_qa.utils.telemetry import record_cache_hit
 
 logger = structlog.get_logger(__name__)
+
+_OPENAI_API_BASE = "https://api.openai.com/v1"
 
 
 class RedisEmbeddingCache:
@@ -74,6 +78,8 @@ class OpenAIEmbedder(BaseEmbedder):
         )
         self._model = self._cfg.embedding_model
         self._dim = self._cfg.embedding_dim
+        self._base_url = self._cfg.embedding_base_url
+        self._url = f"{(self._base_url or _OPENAI_API_BASE).rstrip('/')}/embeddings"
 
     @property
     def name(self) -> str:
@@ -88,8 +94,7 @@ class OpenAIEmbedder(BaseEmbedder):
         return result[0]
 
     async def embed(self, texts: List[str]) -> List[List[float]]:
-        cfg = get_config()
-        api_key = cfg.get_openai_key()
+        headers = get_config().openai_auth_headers(self._base_url)
         results: List[Optional[List[float]]] = [None] * len(texts)
         uncached_indices: List[int] = []
         uncached_texts: List[str] = []
@@ -111,14 +116,21 @@ class OpenAIEmbedder(BaseEmbedder):
             batch = uncached_texts[batch_start : batch_start + batch_size]
             async with httpx.AsyncClient(timeout=60) as client:
                 resp = await client.post(
-                    "https://api.openai.com/v1/embeddings",
-                    headers={"Authorization": f"Bearer {api_key}"},
+                    self._url,
+                    headers=headers,
                     json={"model": self._model, "input": batch},
                 )
                 resp.raise_for_status()
                 data = resp.json()
             for j, item in enumerate(data["data"]):
                 vec = item["embedding"]
+                if len(vec) != self._dim:
+                    # Otherwise the vector store fails later with a less obvious error.
+                    raise ConfigurationError(
+                        f"Embedding model {self._model!r} returned {len(vec)}-dimensional "
+                        f"vectors, but VECTOR_STORE_CONFIG__EMBEDDING_DIM={self._dim}",
+                        config_key="VECTOR_STORE_CONFIG__EMBEDDING_DIM",
+                    )
                 abs_idx = uncached_indices[batch_start + j]
                 results[abs_idx] = vec
                 if self._cache:
@@ -131,6 +143,12 @@ class LocalEmbedder(BaseEmbedder):
     """Local sentence-transformers embedder — no API cost, runs on-prem."""
 
     def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5") -> None:
+        require_package(
+            "sentence_transformers",
+            "Embedding provider 'local'",
+            "pip install 'filing-qa[local-models]'",
+            "VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER",
+        )
         self._model_name = model_name
         self._model = None
 
@@ -140,17 +158,13 @@ class LocalEmbedder(BaseEmbedder):
 
     @property
     def dimension(self) -> int:
-        return 384  # bge-small
+        return int(self._get_model().get_sentence_embedding_dimension())
 
     def _get_model(self):
         if self._model is None:
-            try:
-                from sentence_transformers import SentenceTransformer
+            from sentence_transformers import SentenceTransformer
 
-                self._model = SentenceTransformer(self._model_name)
-            except ImportError:
-                logger.error("sentence_transformers_not_installed")
-                raise
+            self._model = SentenceTransformer(self._model_name)
         return self._model
 
     async def embed(self, texts: List[str]) -> List[List[float]]:
@@ -346,13 +360,13 @@ def build_embedder(provider: Optional[str] = None) -> BaseEmbedder:
     }
     embedder_cls = providers.get(name)
     if embedder_cls is None:
-        logger.warning(
-            "unknown_embedder_provider",
-            provider=name,
-            fallback="openai",
-            available=sorted(providers.keys()),
+        raise ConfigurationError(
+            f"Unknown embedding provider {name!r}; expected one of {sorted(providers)}",
+            config_key="VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER",
         )
-        embedder_cls = OpenAIEmbedder
 
     logger.info("embedder_provider_selected", provider=name, resolved_class=embedder_cls.__name__)
+    if embedder_cls is LocalEmbedder:
+        # The configured model, not LocalEmbedder's own default.
+        return LocalEmbedder(cfg.embedding_model)
     return embedder_cls()

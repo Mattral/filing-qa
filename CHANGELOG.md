@@ -5,6 +5,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL`: embeddings from any OpenAI-compatible server
+  (Ollama, llama.cpp, vLLM, gateways). With `LLM_CONFIG__BASE_URL`, the whole pipeline can run
+  on local models with no API key: when a base URL is set, `OPENAI_API_KEY` is optional.
+- A clear error when an embedding model's vector size differs from
+  `VECTOR_STORE_CONFIG__EMBEDDING_DIM`.
+
+### Fixed
+- The `local` embedding provider ignored `VECTOR_STORE_CONFIG__EMBEDDING_MODEL` and always loaded
+  `BAAI/bge-small-en-v1.5`; it now uses the configured model and reports its real dimension.
+- An unknown embedding provider raised no error and silently used OpenAI; it now stops startup.
+  The `local` provider checks for sentence-transformers at construction.
+
 ### Changed (may need action)
 - Configured components that cannot run now stop startup instead of degrading silently:
   - Parsers: `unstructured` (and, for hi_res, `unstructured_inference` and the `tesseract` binary),

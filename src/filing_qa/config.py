@@ -6,7 +6,7 @@ secrets management, and all optional features.
 
 from __future__ import annotations
 
-from typing import Any, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -55,10 +55,23 @@ class VectorStoreConfig(BaseModel):
     embedding_model: str = "text-embedding-3-small"
     embedding_provider: Literal["openai", "local", "voyage", "cohere"] = "openai"
     embedding_dim: int = 1536
+    # OpenAI-compatible API root for the `openai` embedding provider, e.g. Ollama
+    # (http://localhost:11434/v1), llama.cpp or vLLM. None means https://api.openai.com/v1.
+    # With a base URL set, OPENAI_API_KEY is optional (local servers do not need one).
+    embedding_base_url: Optional[str] = None
     enable_hybrid_search: bool = True
     enable_deep_memory: bool = False
     index_type: str = "hnsw"
     model_config = {"frozen": True}
+
+    @field_validator("embedding_base_url")
+    @classmethod
+    def _embedding_base_url_is_http(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not value.startswith(("http://", "https://")):
+            raise ValueError(
+                f"VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL must be an http(s) URL, got {value!r}"
+            )
+        return value
 
     @field_validator("qdrant_url")
     @classmethod
@@ -300,6 +313,18 @@ class Config(BaseSettings):
         if not self.openai_api_key:
             raise ConfigurationError("OPENAI_API_KEY not set", config_key="openai_api_key")
         return self.openai_api_key.get_secret_value()
+
+    def openai_auth_headers(self, base_url: Optional[str]) -> Dict[str, str]:
+        """Authorization header for an OpenAI-compatible endpoint.
+
+        api.openai.com requires OPENAI_API_KEY. A configured base URL (Ollama,
+        llama.cpp, vLLM, a gateway) may not need a key: send one only if set.
+        """
+        if base_url is None:
+            return {"Authorization": f"Bearer {self.get_openai_key()}"}
+        if self.openai_api_key:
+            return {"Authorization": f"Bearer {self.openai_api_key.get_secret_value()}"}
+        return {}
 
     def get_google_key(self) -> str:
         """GOOGLE_API_KEY from .env or the process environment (Gemini text + vision)."""

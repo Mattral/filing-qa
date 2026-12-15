@@ -214,6 +214,27 @@ class TestOpenAIGenerator:
         assert mock_client.post.await_args.args[0] == expected
         reset_config()
 
+    @pytest.mark.asyncio
+    async def test_local_base_url_needs_no_api_key(self, sample_chunks, monkeypatch):
+        from filing_qa.config import reset_config
+
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        monkeypatch.setenv("LLM_CONFIG__BASE_URL", "http://127.0.0.1:11434/v1")
+        reset_config()
+        mock_response = MagicMock()
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "Answer [Source: tesla.pdf, Page 4]."}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        }
+        mock_response.raise_for_status = MagicMock()
+        with patch("httpx.AsyncClient") as mock_client_cls:
+            mock_client = AsyncMock()
+            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client_cls.return_value.__aenter__.return_value = mock_client
+            await OpenAIGenerator().generate("What was revenue?", sample_chunks, tenant_id="t")
+        assert "Authorization" not in mock_client.post.await_args.kwargs["headers"]
+        reset_config()
+
 
 # ── GeminiGenerator tests ──────────────────────────────────────────────────────
 

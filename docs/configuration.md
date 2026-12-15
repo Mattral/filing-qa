@@ -22,7 +22,8 @@
 | `RETRIEVER_CONFIG__GRAPH_MAX_CHUNKS` | `10` | Graph-found chunks fused with hybrid results |
 | `RETRIEVER_CONFIG__GRAPH_WEIGHT` | `0.5` | RRF weight of graph-found chunks relative to hybrid results |
 | `LLM_CONFIG__THINKING_BUDGET_TOKENS` | `1024` | Reasoning-token budget for Gemini thinking models, added on top of `max_tokens` |
-| `LLM_CONFIG__BASE_URL` | — | `openai` provider only: OpenAI-compatible API root (proxy, gateway or local stub). Default `https://api.openai.com/v1` |
+| `LLM_CONFIG__BASE_URL` | — | `openai` provider only: OpenAI-compatible API root (proxy, gateway, Ollama, llama.cpp, vLLM). Default `https://api.openai.com/v1`. With a base URL set, `OPENAI_API_KEY` is optional |
+| `VECTOR_STORE_CONFIG__EMBEDDING_BASE_URL` | — | `openai` embedding provider only: OpenAI-compatible API root for embeddings, e.g. Ollama `http://localhost:11434/v1`. Default `https://api.openai.com/v1`. With a base URL set, `OPENAI_API_KEY` is optional. `VECTOR_STORE_CONFIG__EMBEDDING_DIM` must match the model; a mismatch stops ingest with an error |
 | `RERANKER_CONFIG__PROVIDER` | `cross_encoder` | `cross_encoder` (needs the `local-models` extra) \| `cohere` (needs the `cohere` extra and `COHERE_API_KEY`) \| `none`. Not built when `RETRIEVER_CONFIG__ENABLE_RERANKER=false` |
 | `CACHE_CONFIG__BACKEND` | `redis` | `redis\|memory`. With `redis` and `CACHE_CONFIG__ENABLED=true`, startup fails if Redis is unreachable; `memory` never contacts Redis |
 | `RAG_API_MASTER_KEY` | — | API authentication key. If unset, API requests get `401` unless `ENVIRONMENT=development` is set explicitly or `AUTH_DISABLED=true` |
