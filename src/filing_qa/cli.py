@@ -319,6 +319,35 @@ def health() -> None:
     )
 
 
+@app.command()
+def doctor(
+    offline: Annotated[
+        bool, typer.Option("--offline", help="Skip probing servers (model server, Qdrant, Redis)")
+    ] = False,
+) -> None:
+    """🩺 Show what each component resolves to and whether it can run."""
+    from filing_qa.doctor import OK, PROBLEM, run_checks
+
+    checks = run_checks(probe=not offline)
+    table = Table(title="filing-qa doctor", show_lines=False)
+    table.add_column("Component", style="bold")
+    table.add_column("Setting")
+    table.add_column("Status")
+    table.add_column("Detail", overflow="fold")
+    colors = {OK: "green", PROBLEM: "red"}
+    for check in checks:
+        color = colors.get(check.status, "dim")
+        table.add_row(
+            check.component, check.setting, f"[{color}]{check.status}[/{color}]", check.detail
+        )
+    console.print(table)
+    problems = [c for c in checks if c.status == PROBLEM]
+    if problems:
+        console.print(f"[red]{len(problems)} problem(s).[/red] Fix them or change the settings.")
+        raise typer.Exit(1)
+    console.print("[green]Everything configured can run.[/green]")
+
+
 def main_cli() -> None:
     app()
 

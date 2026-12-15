@@ -47,6 +47,16 @@ Check all component health status.
 filing-qa health
 ```
 
+### `filing-qa doctor`
+Show the active profile, what each component resolves to, and anything that cannot run
+(a missing package with its install command, an unreachable model server, Qdrant or Redis).
+Exits with status 1 if there is a problem. Builds nothing persistent and calls no paid API.
+```bash
+filing-qa doctor             # also probes the configured servers
+filing-qa doctor --offline   # configuration and packages only
+FILING_QA_PROFILE=local filing-qa doctor
+```
+
 ### `filing-qa --version`
 Show current version.
 ```bash
