@@ -154,7 +154,7 @@ class HFInferenceEmbedder(BaseEmbedder):
     def __init__(self) -> None:
         cfg = get_config()
         self._cfg = cfg.vector_store_config
-        cfg.get_hf_token()  # fail at startup, not at the first ingest
+        cfg.check_hf_token()  # fail at startup, not at the first ingest
         self._model = self._cfg.embedding_model
         self._dim = self._cfg.embedding_dim
         self._url = f"{_HF_INFERENCE_BASE}/{self._model}/pipeline/feature-extraction"

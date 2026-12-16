@@ -388,6 +388,11 @@ class Config(BaseSettings):
     # Hugging Face Inference Providers (the `hf` profile and embedding provider). Usage is
     # billed to this token's account.
     hf_token: Optional[SecretStr] = Field(None, alias="HF_TOKEN")
+    # Where Hugging Face calls get their token. env: HF_TOKEN (or a request token, if one is
+    # set). request: only the token set per request with
+    # filing_qa.utils.credentials.use_hf_token(); HF_TOKEN is never used, so a multi-user
+    # front end bills each user and never falls back to the deployment's account.
+    hf_token_source: Literal["env", "request"] = Field("env", alias="HF_TOKEN_SOURCE")
     cohere_api_key: Optional[SecretStr] = Field(None, alias="COHERE_API_KEY")
     activeloop_token: Optional[SecretStr] = Field(None, alias="ACTIVELOOP_TOKEN")
     voyage_api_key: Optional[SecretStr] = Field(None, alias="VOYAGE_API_KEY")
@@ -483,9 +488,18 @@ class Config(BaseSettings):
         return {}
 
     def get_hf_token(self) -> str:
-        """HF_TOKEN for Hugging Face Inference Providers."""
-        from filing_qa.utils.exceptions import ConfigurationError
+        """The Hugging Face token for this call: the request's own, else HF_TOKEN (env mode)."""
+        from filing_qa.utils.credentials import request_hf_token
+        from filing_qa.utils.exceptions import AuthenticationError, ConfigurationError
 
+        per_request = request_hf_token()
+        if per_request:
+            return per_request
+        if self.hf_token_source == "request":
+            raise AuthenticationError(
+                "This call needs the user's own Hugging Face token (HF_TOKEN_SOURCE=request); "
+                "none was set for this request. Sign in with Hugging Face first."
+            )
         token = self.hf_token.get_secret_value().strip() if self.hf_token else ""
         if not token:
             raise ConfigurationError(
@@ -495,6 +509,11 @@ class Config(BaseSettings):
                 config_key="HF_TOKEN",
             )
         return token
+
+    def check_hf_token(self) -> None:
+        """Startup check: Hugging Face calls will have a token (in env mode, HF_TOKEN)."""
+        if self.hf_token_source == "env":
+            self.get_hf_token()
 
     def get_google_key(self) -> str:
         """GOOGLE_API_KEY from .env or the process environment (Gemini text + vision)."""
