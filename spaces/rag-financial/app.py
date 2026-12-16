@@ -463,7 +463,7 @@ OpenTelemetry · Prometheus/Grafana · Kubernetes · Terraform · RAGAS evaluati
 
 ### Useful? Star the repo.
 
-[**View Full Codebase**]({GITHUB_URL}) · [**Report a Bug**]({GITHUB_URL}/issues)
+[**View Full Codebase**]({GITHUB_URL}) · [**Run It Locally, Free**]({GITHUB_URL}/blob/main/docs/choose-your-setup.md) · [**Report a Bug**]({GITHUB_URL}/issues)
 
 *This Space lives in `spaces/rag-financial/` in the main repository and is kept
 in sync with the production model lineup.*

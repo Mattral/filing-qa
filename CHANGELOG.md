@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `filing-qa doctor`: the active profile, what each component resolves to, and what cannot run
+  (missing package with install command, unreachable model server, Qdrant or Redis). Exit status 1
+  on problems; `--offline` skips network probes.
 
 - `FILING_QA_PROFILE` presets `local`, `quality` and `server`, with install extras `filing-qa[local]`
   (~33 MB download) and `filing-qa[quality]`. A preset fills only the settings that are not set

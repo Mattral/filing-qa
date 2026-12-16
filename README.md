@@ -94,34 +94,44 @@ kept, with a provenance note, in [BENCHMARK_RESULTS.md section 4](BENCHMARK_RESU
 
 ## Quickstart
 
+Pick the setup that fits in [Choose your setup](docs/choose-your-setup.md): from the hosted
+demo, to one machine with free local models, to a Docker server. Two common ones:
+
+**On your machine, free** (`local` profile: no API key, about 33 MB to install; needs
+[Ollama](https://ollama.com)):
 ```bash
-git clone https://github.com/Mattral/filing-qa
-cd filing-qa
-cp .env.example .env          # set OPENAI_API_KEY or GOOGLE_API_KEY
+git clone https://github.com/Mattral/filing-qa && cd filing-qa
+pip install -e ".[local]"
+ollama pull nomic-embed-text && ollama pull llama3.1:8b
+
+export FILING_QA_PROFILE=local
+filing-qa doctor                      # checks what each component resolves to
+filing-qa ingest tesla_10q.pdf
+filing-qa query "What was operating cash flow?" --show-sources
+```
+The `local` profile reads the PDF's text layer only (no table structure, OCR or charts); the
+`quality` profile adds those. CI runs this setup end to end with a stub model server.
+
+**Server for a team** (Docker: API, Qdrant, Redis):
+```bash
+cp .env.example .env          # choose the LLM: an API key, or LLM_CONFIG__BASE_URL for a local server
 docker compose up -d
 
-curl -X POST http://localhost:8000/api/v1/ingest \
+curl -X POST http://localhost:8000/api/v1/ingest -H "X-API-Key: dev-key" \
   -F "file=@tesla_10k.pdf" -F "tenant_id=demo"
 
-curl -X POST http://localhost:8000/api/v1/query \
+curl -X POST http://localhost:8000/api/v1/query -H "X-API-Key: dev-key" \
   -H "Content-Type: application/json" \
   -d '{"query": "What was gross margin in Q3 2023?", "tenant_id": "demo"}'
 
 # Same query, answer streamed token by token (server-sent events)
-curl -N -X POST http://localhost:8000/api/v1/query/stream \
+curl -N -X POST http://localhost:8000/api/v1/query/stream -H "X-API-Key: dev-key" \
   -H "Content-Type: application/json" \
   -d '{"query": "What was gross margin in Q3 2023?", "tenant_id": "demo"}'
 ```
-
-Streamed tokens are provisional: guardrails run on the full answer and are reported in the
-final `done` event ([REST API docs](docs/api/rest.md#streaming-answers-post-apiv1querystream)).
-
-Or use the CLI:
-```bash
-pip install -e ".[all]"
-filing-qa ingest tesla_10k.pdf --tenant demo
-filing-qa query "What was Q3 revenue?" --tenant demo --show-sources
-```
+`dev-key` is the `RAG_API_MASTER_KEY` set in `docker-compose.yml`; change it for anything but
+local use. Streamed tokens are provisional: guardrails run on the full answer and are reported
+in the final `done` event ([REST API docs](docs/api/rest.md#streaming-answers-post-apiv1querystream)).
 
 ---
 
@@ -131,24 +141,23 @@ filing-qa query "What was Q3 revenue?" --tenant demo --show-sources
 
 *Every model-facing layer (text generation, vision, embeddings, vector store) is independently pluggable. Switch via a single `.env` line — zero code changes.*
 
-### Fully open-source / zero-API-cost configuration
+### Zero API cost
+
+Use the `local` or `quality` profile (see [Choose your setup](docs/choose-your-setup.md)), or
+point the OpenAI-compatible clients at any server that speaks the OpenAI API, such as vLLM:
 
 ```bash
-LLM_CONFIG__PROVIDER=local_vllm
+LLM_CONFIG__PROVIDER=openai
+LLM_CONFIG__BASE_URL=http://localhost:8090/v1          # e.g. vllm serve ... --port 8090
 LLM_CONFIG__MODEL=meta-llama/Llama-3.1-8B-Instruct
-LOCAL_VLLM_GENERATOR_BASE_URL=http://localhost:8090/v1
-
-VISION_CONFIG__PROVIDER=local_vllm
-VISION_CONFIG__MODEL=Qwen/Qwen2-VL-7B-Instruct
-
-VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER=local
+VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER=local          # sentence-transformers, no server
 VECTOR_STORE_CONFIG__EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+VECTOR_STORE_CONFIG__EMBEDDING_DIM=384
+VISION_CONFIG__ENABLED=false
 ```
 
-```bash
-vllm serve meta-llama/Llama-3.1-8B-Instruct --port 8090 --host 0.0.0.0
-vllm serve Qwen/Qwen2-VL-7B-Instruct --port 8080 --host 0.0.0.0
-```
+No API key is needed when a base URL is set. A local vision model is not selectable yet, so
+chart descriptions need a vision API provider or stay off.
 
 ---
 
