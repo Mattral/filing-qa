@@ -27,7 +27,7 @@ def _assert_builds_or_explains(build) -> None:
         build()
     except ConfigurationError as exc:
         message = str(exc)
-        assert "needs" in message or "Install" in message, message
+        assert any(hint in message for hint in ("needs", "Install", "not set")), message
 
 
 @pytest.mark.parametrize("provider", _literal_values(VectorStoreConfig, "provider"))
@@ -35,6 +35,16 @@ def test_every_vector_store_value_builds_or_explains(provider):
     from filing_qa.components.vector_store import build_vector_store
 
     _assert_builds_or_explains(lambda: build_vector_store(provider))
+
+
+@pytest.mark.parametrize("provider", _literal_values(VectorStoreConfig, "embedding_provider"))
+def test_every_embedding_provider_value_builds_or_explains(monkeypatch, provider):
+    from filing_qa.components.embedder import build_embedder
+
+    for key in ("HF_TOKEN", "VOYAGE_API_KEY", "COHERE_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    reset_config()
+    _assert_builds_or_explains(lambda: build_embedder(provider))
 
 
 @pytest.mark.parametrize("parser", _literal_values(PDFParsingConfig, "primary_parser"))

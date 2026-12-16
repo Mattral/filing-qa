@@ -6,6 +6,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `FILING_QA_PROFILE=hf`: embeddings and answers from Hugging Face Inference Providers, billed
+  to the account of `HF_TOKEN`; no local model server or GPU. Installs with `filing-qa[local]`.
+  New embedding provider `hf` (feature extraction through the Hugging Face router, no torch)
+  and `VISION_CONFIG__BASE_URL` for any OpenAI-compatible vision endpoint. `HF_TOKEN` is only
+  sent to `router.huggingface.co`, and a missing token stops startup.
 - `filing-qa doctor`: the active profile, what each component resolves to, and what cannot run
   (missing package with install command, unreachable model server, Qdrant or Redis). Exit status 1
   on problems; `--offline` skips network probes.
