@@ -158,7 +158,10 @@ class ObservabilityConfig(BaseModel):
 
 
 class SecurityConfig(BaseModel):
-    enable_pii_redaction: bool = True
+    # Redaction of ingested document text. Off by default: public filings are full of
+    # names and numbers that are the answer. Enabling either flag requires Presidio
+    # (`filing-qa[pii]`); startup fails without it.
+    enable_pii_redaction: bool = False
     pii_entities: List[str] = [
         "PERSON",
         "EMAIL_ADDRESS",
@@ -166,9 +169,10 @@ class SecurityConfig(BaseModel):
         "US_SSN",
         "CREDIT_CARD",
         "IBAN_CODE",
-        "US_BANK_NUMBER",
+        # Not US_BANK_NUMBER: Presidio matches any 8-17 digit number with it (revenue
+        # figures). Labelled account numbers are covered by financial redaction.
     ]
-    enable_financial_redaction: bool = True
+    enable_financial_redaction: bool = False
     enable_audit_log: bool = True
     audit_log_backend: Literal["postgres", "s3", "file"] = "file"
     audit_log_path: str = "./audit_logs"

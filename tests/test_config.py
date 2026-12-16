@@ -131,7 +131,8 @@ class TestCacheConfig:
 class TestSecurityConfig:
     def test_defaults(self):
         c = SecurityConfig()
-        assert c.enable_pii_redaction is True
+        assert c.enable_pii_redaction is False
+        assert c.enable_financial_redaction is False
         assert c.enable_guardrails is True
         assert "PERSON" in c.pii_entities
         assert "US_SSN" in c.pii_entities

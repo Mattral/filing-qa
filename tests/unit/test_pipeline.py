@@ -65,7 +65,8 @@ def test_config_defaults(monkeypatch):
     assert cfg.batch_size == 10
     assert cfg.llm_config.model == "gpt-4o-mini"
     assert cfg.retriever_config.strategy == "hybrid"
-    assert cfg.security_config.enable_pii_redaction is True
+    assert cfg.security_config.enable_pii_redaction is False
+    assert cfg.security_config.enable_financial_redaction is False
 
 
 def test_config_vector_store_defaults(monkeypatch):
