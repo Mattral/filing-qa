@@ -3,8 +3,11 @@
 from typing import Optional
 
 import structlog
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+
+from filing_qa.api.middleware.auth import TENANT_MISMATCH_BODY, resolve_tenant
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
@@ -18,13 +21,17 @@ class TenantCreate(BaseModel):
 
 
 @router.post("/tenants", summary="Register a new tenant")
-async def create_tenant(body: TenantCreate):
+async def create_tenant(request: Request, body: TenantCreate):
+    if getattr(request.state, "tenant_bound", False):
+        # Only the operator key may register tenants.
+        return JSONResponse(status_code=403, content=TENANT_MISMATCH_BODY)
     logger.info("tenant_created", tenant_id=body.tenant_id)
     return {"status": "created", "tenant_id": body.tenant_id, "config": body.model_dump()}
 
 
 @router.get("/tenants/{tenant_id}/usage", summary="Get tenant usage summary")
-async def get_usage(tenant_id: str):
+async def get_usage(request: Request, tenant_id: str):
+    tenant_id = resolve_tenant(request, tenant_id)
     from filing_qa.utils.cost_tracker import get_cost_tracker
 
     tracker = get_cost_tracker()

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from filing_qa.api.errors import error_response
+from filing_qa.api.middleware.auth import resolve_tenant
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
@@ -24,7 +25,7 @@ async def list_documents(request: Request, tenant_id: Optional[str] = None):
     pipeline = getattr(request.app.state, "pipeline", None)
     if pipeline is None:
         return JSONResponse(status_code=503, content={"error": "Pipeline not ready"})
-    effective_tenant = tenant_id or getattr(request.state, "tenant_id", "default")
+    effective_tenant = resolve_tenant(request, tenant_id)
     try:
         docs = await pipeline.list_documents(tenant_id=effective_tenant)
         return {"tenant_id": effective_tenant, "total": len(docs), "documents": docs}
@@ -38,7 +39,7 @@ async def delete_document(request: Request, doc_id: str, tenant_id: Optional[str
     pipeline = getattr(request.app.state, "pipeline", None)
     if pipeline is None:
         return JSONResponse(status_code=503, content={"error": "Pipeline not ready"})
-    effective_tenant = tenant_id or getattr(request.state, "tenant_id", "default")
+    effective_tenant = resolve_tenant(request, tenant_id)
     try:
         result = await pipeline.delete_document(doc_id, tenant_id=effective_tenant)
         return result

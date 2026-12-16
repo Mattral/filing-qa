@@ -29,7 +29,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from filing_qa.api.errors import error_response
-from filing_qa.api.middleware.auth import APIKeyMiddleware, log_auth_startup_status
+from filing_qa.api.middleware.auth import (
+    TENANT_MISMATCH_BODY,
+    APIKeyMiddleware,
+    TenantMismatchError,
+    log_auth_startup_status,
+)
 from filing_qa.api.routers import (
     documents,
     feedback,
@@ -193,6 +198,10 @@ def create_app() -> FastAPI:
             await shutdown_state.request_finished()
 
     # ── Global exception handler ───────────────────────────────────────────────
+    @app.exception_handler(TenantMismatchError)
+    async def tenant_mismatch_handler(request: Request, exc: TenantMismatchError) -> JSONResponse:
+        return JSONResponse(status_code=403, content=TENANT_MISMATCH_BODY)
+
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         return error_response(request, "internal_error", "unhandled_exception", exc)
