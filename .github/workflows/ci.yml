@@ -159,11 +159,13 @@ jobs:
           version: "0.13.6"
           python-version: "3.11"
 
-      - name: Install the Space's import-time dependencies
+      # The Space installs a pinned commit of filing-qa; CI tests it against this checkout.
+      # Gradio comes from sdk_version in the Space README, as on Hugging Face.
+      - name: Install Gradio and filing-qa from this checkout
         run: |
           uv venv /tmp/space-venv
-          GRADIO_PIN=$(grep -E '^gradio' requirements.txt)
-          VIRTUAL_ENV=/tmp/space-venv uv pip install "$GRADIO_PIN" "numpy>=1.26.0" "httpx>=0.27.0" requests pytest
+          GRADIO_VERSION=$(sed -n 's/^sdk_version: *//p' README.md)
+          VIRTUAL_ENV=/tmp/space-venv uv pip install "gradio[oauth]==$GRADIO_VERSION" "../..[local]" pytest pytest-asyncio
 
       - name: Run the Space tests
         run: /tmp/space-venv/bin/python -m pytest -v
