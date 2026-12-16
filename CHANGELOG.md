@@ -186,6 +186,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   referenced them; they remain in the git history
 
 ### Security
+- API keys can be bound to tenants with `RAG_API_KEYS` (SHA-256 hashes of keys mapped to
+  tenants). A tenant key always acts as its own tenant; naming another tenant in the
+  `X-Tenant-ID` header or a `tenant_id` in the body, query or form now gets `403
+  tenant_mismatch`. Before, any caller could pick any tenant that way. `RAG_API_MASTER_KEY`
+  remains the operator's key and may act as any tenant. Only the operator key can register
+  tenants. A malformed `RAG_API_KEYS` stops startup.
 
 - Program-of-Thought sandbox escape fixed. The old sandbox validated an AST allowlist and then
   ran the program with `exec()`. Attribute access was allowed, so

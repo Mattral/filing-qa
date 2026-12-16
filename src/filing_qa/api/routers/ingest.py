@@ -12,6 +12,7 @@ from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from filing_qa.api.errors import error_response
+from filing_qa.api.middleware.auth import resolve_tenant
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
@@ -40,7 +41,7 @@ async def ingest_document(
     if pipeline is None:
         return JSONResponse(status_code=503, content={"error": "Pipeline not ready"})
 
-    effective_tenant = tenant_id or getattr(request.state, "tenant_id", "default")
+    effective_tenant = resolve_tenant(request, tenant_id)
 
     try:
         contents = await file.read()
