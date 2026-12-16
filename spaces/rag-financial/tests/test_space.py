@@ -543,3 +543,32 @@ def test_trace_is_escaped():
 def test_diagram_is_self_contained():
     html = render.how_it_works()
     assert "<svg" in html and "<script" not in html and "http" not in html.split("<svg")[1]
+
+
+@pytest.mark.asyncio
+async def test_no_credits_still_shows_an_answer_and_how_it_was_made(pipeline):
+    from filing_qa.utils.exceptions import QuotaExceededError
+
+    pipeline.fail_with = QuotaExceededError("Your credits are used up (HTTP 402).")
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    result = await backend.ask(
+        "What was operating cash flow in the third quarter?", "s1", VISITOR_TOKEN
+    )
+    html = render.answer(result)
+
+    assert result.trace is not None and "credits are used up" in result.trace.no_model_reason
+    assert result.trace.passages == len(result.sources)
+    assert 'class="fq-answer fq-answer-quoted"' in html
+    assert "3,308 million dollars" in html.split("fq-answer-quoted")[1].split("</div>")[0]
+    assert "How this answer was made" in html and "No model was called" in html
+    assert "Every number in the answer is looked up" not in html  # no model answer to check
+
+
+@pytest.mark.asyncio
+async def test_signed_out_also_gets_the_quoted_answer_and_trace(pipeline):
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    result = await backend.ask("What was operating cash flow in the third quarter?", "s1", None)
+    html = render.answer(result)
+    assert "fq-answer-quoted" in html and "How this answer was made" in html
+    assert "not signed in" in result.trace.no_model_reason

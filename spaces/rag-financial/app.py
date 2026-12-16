@@ -54,9 +54,10 @@ CSS = """
 .fq-answer { font-size: 1.05rem; line-height: 1.6; white-space: pre-wrap;
   border-radius: 12px; padding: 16px 18px; background: var(--fq-card);
   border: 1px solid var(--fq-border) !important; }
+.fq-answer-quoted { border-left: 4px solid var(--fq-accent) !important; }
 .fq-notice { border: 1px solid var(--fq-border) !important; border-left: 4px solid
   #d97706 !important; border-radius: 10px; padding: 10px 14px; font-size: 0.92rem;
-  background: var(--fq-card); }
+  background: var(--fq-card); margin-bottom: 10px; }
 .fq-quote { margin: 0 0 8px; padding: 10px 14px; border-left: 3px solid var(--fq-accent) !important;
   border-radius: 0 10px 10px 0; background: var(--fq-accent-soft); font-size: 0.98rem;
   line-height: 1.5; display: flex; gap: 10px; align-items: flex-start; }

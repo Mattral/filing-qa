@@ -79,16 +79,19 @@ def _sources(sources: List[Source]) -> str:
     return "".join(cards)
 
 
-def _quotes(quotes: List[Quote]) -> str:
-    items = "".join(
+def _quoted_answer(quotes: List[Quote]) -> str:
+    """The best-matching sentence in the answer box, labelled as a quote; others below it."""
+    best, more = quotes[0], quotes[1:]
+    also = "".join(
         f'<blockquote class="fq-quote">{escape(q.text)}'
         f'<span class="fq-chip">{escape(_page(q))}</span></blockquote>'
-        for q in quotes
+        for q in more
     )
     return (
-        '<div class="fq-section">Best-matching sentences</div>'
-        f"{items}"
-        '<div class="fq-meta">Copied from the filing as they are; no AI model was used.</div>'
+        f'<div class="fq-answer fq-answer-quoted">{escape(best.text)}</div>'
+        f'<div class="fq-meta">Quoted from {escape(best.document)}, {escape(_page(best))}; '
+        "copied as it is, no AI model was used.</div>"
+        + (f'<div class="fq-section">Also relevant</div>{also}' if also else "")
     )
 
 
@@ -110,7 +113,8 @@ def trace(t: Trace) -> str:
     if t.filters:
         pairs = ", ".join(f"{escape(str(k))} = {escape(str(v))}" for k, v in t.filters.items())
         detail += f"; filters: {pairs}"
-    steps.append(("Question", f"Read {detail}."))
+    if read or t.search_query or t.filters:
+        steps.append(("Question", f"Read {detail}."))
     if t.cached:
         steps.append(("Cache", "A very similar question was answered earlier in this session; "
                       "that answer was reused."))
@@ -130,12 +134,22 @@ def trace(t: Trace) -> str:
             "the model wrote over figures from the passages, in a checked calculator that "
             f"allows only arithmetic and a few functions such as round and sum.{program}",
         ))
-    if not t.cached:
+    if t.no_model_reason is not None:
+        steps.append(("Answer", f"No model was called: {escape(t.no_model_reason)}"))
+        steps.append((
+            "Quote",
+            "The sentence above was picked from the top passages because it shares the most "
+            "words with your question; figures rank a little higher. It is copied as it is.",
+        ))
+    elif not t.cached:
         tokens = ""
         if t.prompt_tokens or t.completion_tokens:
             tokens = f", {t.prompt_tokens:,} tokens in, {t.completion_tokens:,} out"
         steps.append(("Answer", f"Written in {_ms(t.generation_ms)}{tokens}, citing the passages."))
-    steps.append(("Check", "Every number in the answer is looked up in the passages (result above)."))
+    if t.no_model_reason is None:
+        steps.append(
+            ("Check", "Every number in the answer is looked up in the passages (result above).")
+        )
     items = "".join(
         f'<li><span class="fq-step-name">{name}</span><span>{body}</span></li>'
         for name, body in steps
@@ -209,17 +223,20 @@ def answer(result: Answer) -> str:
     if result.answer is None:
         if result.notice:
             parts.append(
-                '<div class="fq-notice"><b>No written answer this time.</b> '
-                f"{escape(result.notice)} Below is what search found.</div>"
+                '<div class="fq-notice"><b>No AI-written answer this time.</b> '
+                f"{escape(result.notice)} Below is the closest sentence from the filing and "
+                "what search found.</div>"
             )
         else:
             parts.append(
-                '<div class="fq-notice">For a written answer, sign in with Hugging Face (top '
-                "right) or add your own API key under the question. Below is what search "
-                "found.</div>"
+                '<div class="fq-notice">For an AI-written answer, sign in with Hugging Face (top '
+                "right) or add your own API key under the question. Below is the closest "
+                "sentence from the filing and what search found.</div>"
             )
         if result.quotes:
-            parts.append(_quotes(result.quotes))
+            parts.append(_quoted_answer(result.quotes))
+        if result.trace is not None:
+            parts.append(trace(result.trace))
     else:
         parts.append(f'<div class="fq-answer">{escape(result.answer)}</div>')
         if result.grounded is False and result.ungrounded_numbers:

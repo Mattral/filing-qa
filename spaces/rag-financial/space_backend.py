@@ -95,6 +95,8 @@ class Trace:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached: bool = False
+    # Set when no model wrote the answer: why, in the visitor's words.
+    no_model_reason: Optional[str] = None
 
 
 @dataclass
@@ -276,23 +278,26 @@ def key_generator(provider: str, api_key: str):
     return GeminiGenerator(llm_config=cfg, api_key=key)
 
 
-async def _search(pipeline, question: str, tenant: str) -> List[Source]:
-    found = await pipeline.retrieve(question, tenant_id=tenant, top_k=TOP_K)
-    if found.get("status") != "success":
-        raise VisitorError(found.get("error") or "The search failed.")
-    return _sources_from_chunks(found["chunks"])
-
-
 async def _without_answer(
     pipeline, question: str, tenant: str, notice: Optional[str] = None
 ) -> Answer:
-    sources = await _search(pipeline, question, tenant)
+    """Search results, the best-matching sentences and a trace; no model call."""
+    found = await pipeline.retrieve(question, tenant_id=tenant, top_k=TOP_K)
+    if found.get("status") != "success":
+        raise VisitorError(found.get("error") or "The search failed.")
+    sources = _sources_from_chunks(found["chunks"])
+    metrics = found.get("metrics") or {}
     return Answer(
         question=question,
         answer=None,
         sources=sources,
         quotes=best_quotes(question, sources),
         notice=notice,
+        trace=Trace(
+            passages=len(sources),
+            retrieval_ms=float(metrics.get("retrieval_latency_s") or 0.0) * 1000,
+            no_model_reason=notice or "You have not signed in or added an API key.",
+        ),
     )
 
 
