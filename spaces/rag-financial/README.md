@@ -28,7 +28,7 @@ and pages it is based on. This Space runs the open-source
 
 ## How to use it
 
-1. Upload a PDF (up to 80 pages), or click **Use sample report** for a short made-up example.
+1. Upload a PDF (up to 80 pages), or click **Use sample report** for a short demonstration file.
 2. Ask a question.
 3. **Without signing in**, you get the passages that search found, with page numbers.
    **Signed in with Hugging Face**, you also get a written answer.
