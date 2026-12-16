@@ -30,16 +30,23 @@ and pages it is based on. This Space runs the open-source
 
 1. Upload a PDF (up to 80 pages), or click **Use sample report** for a short demonstration file.
 2. Ask a question.
-3. **Without signing in**, you get the passages that search found, with page numbers.
-   **Signed in with Hugging Face**, you also get a written answer.
+3. **Without signing in**, you get the passages that search found, with page numbers, and the
+   sentences from them that best match your question, quoted as they are (no AI model).
+   **Signed in with Hugging Face, or with your own OpenAI or Gemini key**, you also get a
+   written answer. If the model call fails (no credits left, key rejected), you still get the
+   search results and a note saying why.
 
 ## Who pays for the model calls
 
-Answers and chart descriptions run on
-[Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index)
-with **your own** Hugging Face account, through "Sign in with Hugging Face". Free accounts
-get monthly credits. The Space has no token of its own, so it never pays for, or falls back
-to, anyone else's account. Search and indexing run inside the Space and cost nothing.
+You do, with your own account; the Space has no key or token of its own, so it never pays
+for, or falls back to, anyone else's account. Search and indexing run inside the Space and
+cost nothing.
+
+- **Sign in with Hugging Face:** answers and chart descriptions run on
+  [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index),
+  billed to your Hugging Face account.
+- **Your own API key** (under the question): answers from OpenAI or Gemini, billed to that key.
+  It takes precedence over the sign-in. Chart descriptions still need the sign-in.
 
 ## What it does
 
@@ -47,7 +54,8 @@ to, anyone else's account. Search and indexing run inside the Space and cost not
   structure need the `quality` setup of the package on your own machine.
 - **Search:** embeddings (`BAAI/bge-small-en-v1.5`, in the Space) and BM25 keyword search,
   fused with Reciprocal Rank Fusion.
-- **Answers:** `openai/gpt-oss-120b` by default, with citations to file and page.
+- **Answers:** `openai/gpt-oss-120b` on Hugging Face, or the package's default OpenAI or
+  Gemini model with your own key, with citations to file and page.
 - **Number check:** numbers in the answer that do not appear in the passages are flagged.
   This does not catch a real number used for the wrong thing, and correct derived figures
   are flagged too.
@@ -61,7 +69,8 @@ A research prototype: check answers against the filing before relying on them.
 Each browser session has its own space: other visitors cannot search or see your document,
 and reloading the page starts a new, empty session.
 Documents are kept in memory until the Space restarts and are not written to permanent
-storage. Your Hugging Face token is used only for your own requests and is not stored.
+storage. Your Hugging Face token and any API key you enter are used only for your own
+requests: they are not stored or logged, and the key is sent only to its own provider.
 
 ## Run it yourself
 

@@ -25,7 +25,7 @@ CSS = """
    server-side (SSR), and an undefined variable silently removes a border. */
 :root { --fq-border: #e2e8f0; --fq-accent: #6366f1; --fq-accent-soft: #eef2ff;
   --fq-card: #ffffff; --fq-muted: #64748b; }
-.dark { --fq-border: #334155; --fq-accent: #818cf8; --fq-accent-soft: #312e81;
+.dark { --fq-border: #334155; --fq-accent: #818cf8; --fq-accent-soft: #272a4d;
   --fq-card: #1e293b; --fq-muted: #94a3b8; }
 .gradio-container { max-width: 1180px !important; margin: 0 auto; }
 /* Room for the Hugging Face badge shown at the top right on *.hf.space. */
@@ -54,7 +54,13 @@ CSS = """
 .fq-answer { font-size: 1.05rem; line-height: 1.6; white-space: pre-wrap;
   border-radius: 12px; padding: 16px 18px; background: var(--fq-card);
   border: 1px solid var(--fq-border) !important; }
-.fq-answer-locked { font-size: 0.95rem; color: var(--fq-muted) !important; }
+.fq-notice { border: 1px solid var(--fq-border) !important; border-left: 4px solid
+  #d97706 !important; border-radius: 10px; padding: 10px 14px; font-size: 0.92rem;
+  background: var(--fq-card); }
+.fq-quote { margin: 0 0 8px; padding: 10px 14px; border-left: 3px solid var(--fq-accent) !important;
+  border-radius: 0 10px 10px 0; background: var(--fq-accent-soft); font-size: 0.98rem;
+  line-height: 1.5; display: flex; gap: 10px; align-items: flex-start; }
+.fq-quote .fq-chip { flex-shrink: 0; }
 .fq-check { font-size: 0.85rem; margin-top: 10px; color: #15803d !important; }
 .fq-check-warn { color: #b45309 !important; }
 .dark .fq-check { color: #4ade80 !important; }
@@ -113,9 +119,17 @@ async def use_sample(request: gr.Request, oauth_token: Optional[gr.OAuthToken]) 
     return await add_filing(SAMPLE_PDF, False, request, oauth_token)
 
 
-async def ask(question: str, request: gr.Request, oauth_token: Optional[gr.OAuthToken]) -> str:
+async def ask(
+    question: str,
+    provider: str,
+    api_key: str,
+    request: gr.Request,
+    oauth_token: Optional[gr.OAuthToken],
+) -> str:
     try:
-        result = await backend.ask(question, request.session_hash, _token(oauth_token))
+        result = await backend.ask(
+            question, request.session_hash, _token(oauth_token), provider, api_key
+        )
     except Exception as exc:
         return render.error(backend.friendly_error(exc))
     return render.answer(result)
@@ -155,6 +169,19 @@ def create_demo() -> gr.Blocks:
                         placeholder="What was operating cash flow in the third quarter?",
                         lines=2,
                     )
+                    with gr.Accordion("Use your own API key (optional)", open=False):
+                        provider = gr.Radio(
+                            [("OpenAI", "openai"), ("Gemini", "gemini")],
+                            value="openai",
+                            label="Provider",
+                        )
+                        api_key = gr.Textbox(
+                            label="API key",
+                            type="password",
+                            placeholder="sk-… or AIza…",
+                            info="Billed to your key. Used only for your questions in this tab; "
+                            "never stored or logged.",
+                        )
                     ask_btn = gr.Button("Ask", variant="primary")
                 gr.Examples(EXAMPLE_QUESTIONS, inputs=question, label="Examples")
 
@@ -174,8 +201,9 @@ def create_demo() -> gr.Blocks:
         demo.load(show_signin, inputs=None, outputs=banner)
         add_btn.click(add_filing, inputs=[pdf, charts], outputs=status)
         sample_btn.click(use_sample, inputs=None, outputs=status)
-        ask_btn.click(ask, inputs=question, outputs=output)
-        question.submit(ask, inputs=question, outputs=output)
+        ask_inputs = [question, provider, api_key]
+        ask_btn.click(ask, inputs=ask_inputs, outputs=output)
+        question.submit(ask, inputs=ask_inputs, outputs=output)
     return demo
 
 
