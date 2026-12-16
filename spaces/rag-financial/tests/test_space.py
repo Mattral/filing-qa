@@ -278,3 +278,14 @@ def test_package_is_installed_from_a_pinned_archive():
     (req,) = [line for line in lines if line.startswith("filing-qa")]
     assert "git+" not in req
     assert re.search(r"/archive/[0-9a-f]{40}\.tar\.gz$", req), req
+
+
+def test_css_uses_only_its_own_color_variables(monkeypatch):
+    """Gradio theme variables are not all defined under SSR on Spaces; an undefined one
+    silently drops the border or color that uses it."""
+    pytest.importorskip("gradio")
+    test_app_builds(monkeypatch)
+    import app
+
+    used = set(re.findall(r"var\((--[\w-]+)", app.CSS))
+    assert used and all(name.startswith("--fq-") for name in used), used

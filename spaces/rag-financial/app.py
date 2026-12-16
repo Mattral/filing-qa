@@ -21,55 +21,60 @@ EXAMPLE_QUESTIONS = [
 ]
 
 CSS = """
+/* Own colors: Gradio's theme variables are not all defined when Spaces renders
+   server-side (SSR), and an undefined variable silently removes a border. */
+:root { --fq-border: #e2e8f0; --fq-accent: #6366f1; --fq-accent-soft: #eef2ff;
+  --fq-card: #ffffff; --fq-muted: #64748b; }
+.dark { --fq-border: #334155; --fq-accent: #818cf8; --fq-accent-soft: #312e81;
+  --fq-card: #1e293b; --fq-muted: #94a3b8; }
 .gradio-container { max-width: 1180px !important; margin: 0 auto; }
+/* Room for the Hugging Face badge shown at the top right on *.hf.space. */
 #fq-header { display: flex; align-items: center; justify-content: space-between;
-  gap: 16px; padding: 8px 2px 4px; }
+  gap: 16px; padding: 44px 2px 4px; }
 #fq-header h1 { font-size: 1.65rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
-#fq-header p { margin: 4px 0 0; color: var(--body-text-color-subdued); font-size: 0.98rem; }
+#fq-header p { margin: 4px 0 0; color: var(--fq-muted) !important; font-size: 0.98rem; }
 #fq-login { white-space: nowrap; }
-.fq-banner { border: 1px solid var(--border-color-primary); border-left: 4px solid
-  var(--color-accent); border-radius: 10px; padding: 10px 14px; font-size: 0.92rem;
-  background: var(--block-background-fill); }
-.fq-banner-ok { border-left-color: #16a34a; }
+.fq-banner { border: 1px solid var(--fq-border) !important; border-left: 4px solid
+  var(--fq-accent) !important; border-radius: 10px; padding: 10px 14px; font-size: 0.92rem;
+  background: var(--fq-card); }
+.fq-banner-ok { border-left-color: #16a34a !important; }
 .fq-step { font-size: 0.8rem; font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.06em; color: var(--body-text-color-subdued); margin: 2px 0 6px; }
-.fq-status { font-size: 0.9rem; padding: 8px 2px; color: var(--body-text-color-subdued); }
-.fq-status-ok { color: var(--body-text-color); }
+  letter-spacing: 0.06em; color: var(--fq-muted) !important; margin: 2px 0 6px; }
+.fq-status { font-size: 0.9rem; padding: 8px 2px; color: var(--fq-muted) !important; }
+.fq-status-ok { color: inherit !important; }
 .fq-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
   background: #16a34a; margin-right: 8px; vertical-align: middle; }
-.fq-muted { color: var(--body-text-color-subdued); }
-.fq-error { border: 1px solid #dc2626; color: #dc2626; border-radius: 10px;
+.fq-muted { color: var(--fq-muted) !important; }
+.fq-error { border: 1px solid #dc2626 !important; color: #dc2626 !important; border-radius: 10px;
   padding: 10px 14px; font-size: 0.92rem; }
-.fq-empty { border: 1px dashed var(--border-color-primary); border-radius: 12px;
-  padding: 48px 28px; text-align: center; color: var(--body-text-color-subdued); }
-.fq-empty-title { font-size: 1.1rem; font-weight: 600; color: var(--body-text-color);
-  margin-bottom: 6px; }
-.fq-question { font-size: 0.85rem; color: var(--body-text-color-subdued); margin-bottom: 8px; }
+.fq-empty { border: 1px dashed var(--fq-border) !important; border-radius: 12px;
+  padding: 48px 28px; text-align: center; color: var(--fq-muted) !important; }
+.fq-empty-title { font-size: 1.1rem; font-weight: 600; color: inherit !important; margin-bottom: 6px; }
+.fq-question { font-size: 0.85rem; color: var(--fq-muted) !important; margin-bottom: 8px; }
 .fq-answer { font-size: 1.05rem; line-height: 1.6; white-space: pre-wrap;
-  border-radius: 12px; padding: 16px 18px; background: var(--block-background-fill);
-  border: 1px solid var(--border-color-primary); }
-.fq-answer-locked { font-size: 0.95rem; color: var(--body-text-color-subdued); }
-.fq-check { font-size: 0.85rem; margin-top: 10px; color: #15803d; }
-.fq-check-warn { color: #b45309; }
-.dark .fq-check { color: #4ade80; }
-.dark .fq-check-warn { color: #fbbf24; }
+  border-radius: 12px; padding: 16px 18px; background: var(--fq-card);
+  border: 1px solid var(--fq-border) !important; }
+.fq-answer-locked { font-size: 0.95rem; color: var(--fq-muted) !important; }
+.fq-check { font-size: 0.85rem; margin-top: 10px; color: #15803d !important; }
+.fq-check-warn { color: #b45309 !important; }
+.dark .fq-check { color: #4ade80 !important; }
+.dark .fq-check-warn { color: #fbbf24 !important; }
 .fq-source-text, .fq-answer { overflow-wrap: anywhere; }
-.fq-meta { font-size: 0.8rem; color: var(--body-text-color-subdued); margin-top: 6px; }
+.fq-meta { font-size: 0.8rem; color: var(--fq-muted) !important; margin-top: 6px; }
 .fq-section { font-size: 0.8rem; font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.06em; color: var(--body-text-color-subdued); margin: 22px 0 8px; }
-.fq-source { border: 1px solid var(--border-color-primary); border-radius: 10px;
+  letter-spacing: 0.06em; color: var(--fq-muted) !important; margin: 22px 0 8px; }
+.fq-source { border: 1px solid var(--fq-border) !important; border-radius: 10px;
   padding: 10px 14px; margin-bottom: 8px; }
 .fq-source-head { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; }
 .fq-num { display: inline-flex; align-items: center; justify-content: center; width: 20px;
   height: 20px; border-radius: 50%; font-size: 0.75rem; font-weight: 600;
-  background: var(--color-accent-soft); color: var(--color-accent); }
+  background: var(--fq-accent-soft); color: var(--fq-accent) !important; }
 .fq-chip { margin-left: auto; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
-  border: 1px solid var(--border-color-primary); color: var(--body-text-color-subdued); }
-.fq-source-text { font-size: 0.88rem; line-height: 1.5; margin-top: 6px; white-space: pre-wrap;
-  color: var(--body-text-color); }
-#fq-footer { text-align: center; font-size: 0.85rem; color: var(--body-text-color-subdued);
+  border: 1px solid var(--fq-border) !important; color: var(--fq-muted) !important; }
+.fq-source-text { font-size: 0.88rem; line-height: 1.5; margin-top: 6px; white-space: pre-wrap; }
+#fq-footer { text-align: center; font-size: 0.85rem; color: var(--fq-muted) !important;
   padding: 18px 0 6px; }
-#fq-footer a { color: inherit; }
+#fq-footer a { color: inherit !important; }
 """
 
 THEME = gr.themes.Soft(
@@ -157,7 +162,7 @@ def create_demo() -> gr.Blocks:
                 output = gr.HTML(render.empty_answer())
 
         gr.HTML(
-            f'<div id="fq-footer">Built on <a href="{render.GITHUB_URL}">filing-qa</a>, '
+            f'<div id="fq-footer"><a href="{render.GITHUB_URL}">filing-qa</a> · '
             "open source (MIT) · "
             f'<a href="{render.GITHUB_URL}/blob/main/docs/choose-your-setup.md">Run it on '
             "your own machine</a> · "
