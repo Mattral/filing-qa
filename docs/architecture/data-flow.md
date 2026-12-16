@@ -28,8 +28,8 @@ Input PDF / S3 / Azure Blob
 └──────────┬──────────┘
            ▼
 ┌─────────────────────┐
-│  PII Redactor       │  Presidio + CUSIP/ISIN/SSN
-│  (Presidio)         │
+│  PII Redactor       │  Opt-in: Presidio + CUSIP/ISIN/
+│  (off by default)   │  labelled account numbers
 └──────────┬──────────┘
            ▼
 ┌─────────────────────┐

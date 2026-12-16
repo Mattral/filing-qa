@@ -139,8 +139,8 @@ def create_app() -> FastAPI:
         description=(
             "Research prototype for question answering over financial filings.\n\n"
             "Features: PDF ingestion, GPT-4o/Gemini/Qwen2-VL chart description (not yet "
-            "validated), hybrid retrieval, numeric grounding checks, PII redaction of "
-            "ingested text, per-tenant partitions, OpenTelemetry tracing."
+            "validated), hybrid retrieval, numeric grounding checks, optional PII redaction "
+            "of ingested text, per-tenant partitions, OpenTelemetry tracing."
         ),
         version="2.0.0",
         docs_url="/docs" if not cfg.is_production else None,

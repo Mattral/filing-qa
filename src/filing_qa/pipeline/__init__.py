@@ -193,10 +193,16 @@ class RAGPipeline:
         )
         self._reranker = reranker
         self._generator = generator
-        self._pii_redactor = pii_redactor or PIIRedactor(
-            pii_entities=self._config.security_config.pii_entities,
-            enable_financial_patterns=self._config.security_config.enable_financial_redaction,
-        )
+        sec = self._config.security_config
+        self._redact_documents = sec.enable_pii_redaction or sec.enable_financial_redaction
+        self._pii_redactor = pii_redactor
+        if self._pii_redactor is None and self._redact_documents:
+            self._pii_redactor = PIIRedactor(
+                pii_entities=sec.pii_entities,
+                enable_financial_patterns=sec.enable_financial_redaction,
+                enable_pii=sec.enable_pii_redaction,
+                require_presidio=True,
+            )
         self._guardrails = guardrails or FinancialGuardrails()
         self._audit = audit_logger or AuditLogger(
             backend=self._config.security_config.audit_log_backend,
@@ -387,7 +393,7 @@ class RAGPipeline:
                 logger.info("parsing_complete", num_elements=len(elements), parsers=parsers_used)
 
             # PII redaction
-            if self._config.security_config.enable_pii_redaction:
+            if self._redact_documents:
                 all_elements = await self._redact_elements(all_elements)
 
             # Vision processing

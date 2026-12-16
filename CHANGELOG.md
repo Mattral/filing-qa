@@ -78,6 +78,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Restored `tests/unit/test_cli.py`, which a lint commit had truncated into a syntax error;
   tests no longer read a developer's local `.env`
 ### Changed (may need action)
+- Redaction of ingested document text is now off by default
+  (`SECURITY_CONFIG__ENABLE_PII_REDACTION` and `SECURITY_CONFIG__ENABLE_FINANCIAL_REDACTION`).
+  It replaced revenue figures (any 8 to 17 digits), nine-character words such as `QUARTERLY` and
+  executive names in public filings. Documents ingested with the old defaults should be
+  re-ingested. Enabling either flag now requires Presidio (`filing-qa[pii]`); startup fails
+  without it, and a Presidio error during ingest stops the ingest instead of indexing unredacted
+  text.
+- Financial redaction is narrower when enabled: account and routing numbers only next to a label
+  ("account", "routing", ...), CUSIPs and ISINs only with a valid check digit (all-digit CUSIPs
+  also need the word "CUSIP" nearby), phone numbers only with separators, card numbers only when
+  they pass the Luhn check. The `$TICKER` pattern now matches; it never did before.
+  `US_BANK_NUMBER` is no longer in the default `SECURITY_CONFIG__PII_ENTITIES`: Presidio matches
+  any 8 to 17 digit number with it.
 
 - Configured components that cannot run now stop startup instead of degrading silently:
   - Parsers: `unstructured` (and, for hi_res, `unstructured_inference` and the `tesseract` binary),

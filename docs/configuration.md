@@ -34,7 +34,8 @@
 | `CACHE_CONFIG__BACKEND` | `redis` | `redis\|memory`. With `redis` and `CACHE_CONFIG__ENABLED=true`, startup fails if Redis is unreachable; `memory` never contacts Redis |
 | `RAG_API_MASTER_KEY` | — | API authentication key. If unset, API requests get `401` unless `ENVIRONMENT=development` is set explicitly or `AUTH_DISABLED=true` |
 | `AUTH_DISABLED` | `false` | Accept requests without a key when `RAG_API_MASTER_KEY` is unset (local use only; logs a warning at startup). Ignored when a key is set |
-| `SECURITY_CONFIG__ENABLE_PII_REDACTION` | `true` | Presidio PII redaction |
+| `SECURITY_CONFIG__ENABLE_PII_REDACTION` | `false` | Redact personal data (Presidio entities in `SECURITY_CONFIG__PII_ENTITIES`) from ingested document text. Needs `filing-qa[pii]` and a spaCy model; startup fails without them |
+| `SECURITY_CONFIG__ENABLE_FINANCIAL_REDACTION` | `false` | Redact account and routing numbers (only next to a label such as "account" or "routing"), CUSIPs and ISINs with valid check digits, and `$TICKER`s from ingested text. Same Presidio requirement |
 | `OBSERVABILITY_CONFIG__OTLP_ENDPOINT` | — | OTel gRPC endpoint |
 | `MULTI_TENANCY_CONFIG__ENABLED` | `true` | Multi-tenant isolation |
 
