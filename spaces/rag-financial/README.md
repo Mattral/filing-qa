@@ -1,80 +1,72 @@
 ---
-title: Multimodal Financial RAG
+title: Filing Q&A
 emoji: 🏦
 colorFrom: indigo
 colorTo: blue
 sdk: gradio
-sdk_version: 5.33.0
+sdk_version: 6.33.1
 app_file: app.py
 pinned: true
 python_version: "3.11"
 license: mit
-short_description: Research prototype RAG for financial filings
+short_description: Ask a 10-K or 10-Q a question, get answers with page citations
+hf_oauth: true
+hf_oauth_scopes:
+  - inference-api
 tags:
   - finance
   - rag
-  - nlp
   - document-question-answering
   - gradio
-  - multimodal
-  - openai
-  - gemini
 ---
 
-# 🏦 Multimodal Financial RAG
+# Filing Q&A
 
-**A research prototype for question answering over financial filings** — chart description · hybrid RRF retrieval · numeric grounding checks · source citations
+Ask a question about a 10-K, 10-Q or earnings report and get an answer with the passages
+and pages it is based on. This Space runs the open-source
+[filing-qa](https://github.com/Mattral/filing-qa) package.
 
-This Space is a demo of the research prototype at
-[github.com/Mattral/filing-qa](https://github.com/Mattral/filing-qa).
+## How to use it
 
-**Run it on your own machine, free:** the `local` profile uses local models through Ollama,
-needs no API key and installs in about 33 MB. See
-[Choose your setup](https://github.com/Mattral/filing-qa/blob/main/docs/choose-your-setup.md)
-for that and the other setups (better table parsing, Docker server, Kubernetes).
+1. Upload a PDF (up to 80 pages), or click **Use sample report** for a short demonstration file.
+2. Ask a question.
+3. **Without signing in**, you get the passages that search found, with page numbers.
+   **Signed in with Hugging Face**, you also get a written answer.
 
-## Features
+## Who pays for the model calls
 
-- **👁️ Vision chart extraction** — GPT-4o / Gemini 2.5 Flash describe charts and graphs into searchable text
-- **⚡ Hybrid RRF retrieval** — dense (BAAI/bge-small-en-v1.5) + BM25 fused with Reciprocal Rank Fusion (k=60)
-- **🔢 Numeric grounding check** — flags any number in the answer that does not appear in the retrieved context. It cannot catch a real number used for the wrong thing, and correct derived figures are flagged too
-- **🔒 PII and injection pattern checks** — after the answer is generated, the query is scanned with regex patterns for identifiers (SSN, IBAN, CUSIP, ISIN, card, email, phone, account) and for known prompt-injection phrases. Matches are flagged in the Guardrails tab; the query is not changed before it reaches the model. How well the patterns work has not been measured
-- **📍 Citations** — the Sources tab lists the document and page of each retrieved chunk. Page numbers inside the answer text are written by the model and are not checked; in the main pipeline they are unreliable when chunks lack page metadata
-- **🔬 Full pipeline transparency** — see every retrieval score, RRF weight, generation cost
+Answers and chart descriptions run on
+[Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index)
+with **your own** Hugging Face account, through "Sign in with Hugging Face". Free accounts
+get monthly credits. The Space has no token of its own, so it never pays for, or falls back
+to, anyone else's account. Search and indexing run inside the Space and cost nothing.
 
-## Models (v2.0 — current)
+## What it does
 
-| Provider | Text generation | Vision |
-|---|---|---|
-| Google Gemini | gemini-2.5-flash (default), gemini-2.5-pro | gemini-2.5-flash |
-| OpenAI | gpt-4o-mini, gpt-4o | gpt-4o |
+- **Parsing:** the PDF's text layer, split per page (pypdf). Scanned pages and table
+  structure need the `quality` setup of the package on your own machine.
+- **Search:** embeddings (`BAAI/bge-small-en-v1.5`, in the Space) and BM25 keyword search,
+  fused with Reciprocal Rank Fusion.
+- **Answers:** `openai/gpt-oss-120b` by default, with citations to file and page.
+- **Number check:** numbers in the answer that do not appear in the passages are flagged.
+  This does not catch a real number used for the wrong thing, and correct derived figures
+  are flagged too.
+- **Charts (optional):** a vision model describes images in the PDF so they can be searched.
+  One call per image, billed to your account.
 
-## How to Use
-
-1. Enter your API key (Gemini free tier at [aistudio.google.com](https://aistudio.google.com))
-2. Upload a 10-K, 10-Q, or earnings release PDF
-3. Click **Process Document**
-4. Ask a question
-
-## Architecture
-
-```
-PDF → pdfplumber (text + tables) + Vision LLM (charts)
-    → Semantic chunking (≤800 chars, 100-char overlap, paragraph-boundary split)
-    → BAAI/bge-small-en-v1.5 embeddings → FAISS IndexFlatIP
-    → BM25Okapi keyword index
-    → RRF fusion: 0.7/(60+dense_rank+1) + 0.3/(60+bm25_rank+1)
-    → Top-k chunks → GPT-4o-mini / Gemini 2.5 Flash generation
-    → Checks on the result: injection patterns → PII patterns → numeric grounding (flag only)
-    → Answer + cited sources
-```
-
-Mirrors the production pipeline in
-[`src/filing_qa/`](https://github.com/Mattral/filing-qa/tree/main/src/filing_qa).
+A research prototype: check answers against the filing before relying on them.
 
 ## Privacy
 
-API keys are never stored. Uploaded PDFs are processed in-memory and not persisted.
+Each browser session has its own space: other visitors cannot search or see your document,
+and reloading the page starts a new, empty session.
+Documents are kept in memory until the Space restarts and are not written to permanent
+storage. Your Hugging Face token is used only for your own requests and is not stored.
+
+## Run it yourself
+
+The same package runs on your machine, free with local models, or with your own Hugging Face
+token: see [Choose your setup](https://github.com/Mattral/filing-qa/blob/main/docs/choose-your-setup.md).
 
 ## License
 

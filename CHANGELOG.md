@@ -6,6 +6,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The Hugging Face Space is rebuilt on the filing-qa package (it was a separate implementation)
+  with a new interface. Visitors sign in with Hugging Face and answers are billed to their own
+  Inference Providers credits; the Space has no token of its own. Search works without signing
+  in. Each browser session has its own tenant, so visitors cannot see each other's documents:
+  before, the Space kept one shared document index for all visitors.
 - `HF_TOKEN_SOURCE=request` and `filing_qa.utils.credentials.use_hf_token()`: Hugging Face calls
   use the token of the current request (for example a signed-in Space visitor), held in a
   context variable and reset when the block ends. In this mode the configured `HF_TOKEN` is
