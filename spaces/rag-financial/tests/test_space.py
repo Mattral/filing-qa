@@ -239,12 +239,16 @@ def test_credit_errors_are_explained():
     assert "credits" in message
 
 
-def test_app_builds(monkeypatch):
-    gradio = pytest.importorskip("gradio")
+@pytest.fixture
+def app_module(monkeypatch):
+    """The Space app, built without a Hugging Face login.
+
+    Outside a Space, Gradio mocks sign-in with the machine's own HF login (whoami()).
+    Tests have no login and must not call the Hub, so give it a fixed local profile.
+    """
+    pytest.importorskip("gradio")
     import gradio.oauth
 
-    # Outside a Space, Gradio mocks sign-in with the machine's own HF login (whoami()).
-    # Tests have no login and must not call the Hub, so give it a fixed local profile.
     monkeypatch.setattr(
         gradio.oauth,
         "_get_mocked_oauth_info",
@@ -259,7 +263,13 @@ def test_app_builds(monkeypatch):
     )
     import app
 
-    assert isinstance(app.demo, gradio.Blocks)
+    return app
+
+
+def test_app_builds(app_module):
+    import gradio
+
+    assert isinstance(app_module.demo, gradio.Blocks)
 
 
 def test_readme_metadata_fits_hub_limits():
@@ -280,12 +290,8 @@ def test_package_is_installed_from_a_pinned_archive():
     assert re.search(r"/archive/[0-9a-f]{40}\.tar\.gz$", req), req
 
 
-def test_css_uses_only_its_own_color_variables(monkeypatch):
+def test_css_uses_only_its_own_color_variables(app_module):
     """Gradio theme variables are not all defined under SSR on Spaces; an undefined one
     silently drops the border or color that uses it."""
-    pytest.importorskip("gradio")
-    test_app_builds(monkeypatch)
-    import app
-
-    used = set(re.findall(r"var\((--[\w-]+)", app.CSS))
+    used = set(re.findall(r"var\((--[\w-]+)", app_module.CSS))
     assert used and all(name.startswith("--fq-") for name in used), used
