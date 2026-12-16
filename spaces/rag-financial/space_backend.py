@@ -80,6 +80,24 @@ class Quote:
 
 
 @dataclass
+class Trace:
+    """How one answer was made, from the pipeline's own result (nothing made up here)."""
+
+    intent: str = ""
+    complexity: str = ""
+    search_query: str = ""  # the question as searched, if the pipeline rewrote it
+    filters: Dict[str, Any] = field(default_factory=dict)
+    passages: int = 0
+    retrieval_ms: float = 0.0
+    generation_ms: float = 0.0
+    calculation: Optional[str] = None  # exact result of the Program-of-Thought step
+    program: Optional[str] = None  # the model-written program it ran (shown, never run here)
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cached: bool = False
+
+
+@dataclass
 class Answer:
     question: str
     answer: Optional[str]  # None: no written answer (see notice)
@@ -93,6 +111,7 @@ class Answer:
     quotes: List[Quote] = field(default_factory=list)
     notice: Optional[str] = None
     billed_to: str = ""  # whose account paid for the answer, for the visitor's information
+    trace: Optional[Trace] = None
 
 
 def tenant_for_session(session_hash: str) -> str:
@@ -332,6 +351,7 @@ async def ask(
     )
     guard = result.get("guardrails") or {}
     return Answer(
+        trace=_trace(result, question),
         question=question,
         answer=result.get("answer") or "No answer was generated: nothing relevant was found.",
         sources=_sources_from_chunks(chunks),
@@ -340,6 +360,39 @@ async def ask(
         grounded=guard.get("numeric_grounding_passed"),
         ungrounded_numbers=[str(n) for n in guard.get("ungrounded_numbers") or []],
         billed_to=billed_to,
+    )
+
+
+def _format_result(value: Any) -> Optional[str]:
+    """12345.678 -> "12,345.678"; up to 4 decimals, no trailing zeros."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        text = f"{value:,.4f}".rstrip("0").rstrip(".")
+        return text or "0"
+    return str(value)
+
+
+def _trace(result: Dict[str, Any], question: str) -> Trace:
+    analysis = result.get("analysis") or {}
+    metrics = result.get("metrics") or {}
+    pot = result.get("pot_result") or {}
+    answer_obj = result.get("answer_obj")
+    rewritten = str(analysis.get("rewritten_query") or "")
+    calculation = pot.get("result")
+    return Trace(
+        intent=str(analysis.get("intent") or "").replace("_", " "),
+        complexity=str(analysis.get("complexity") or "").replace("_", " "),
+        search_query=rewritten if rewritten and rewritten.strip() != question.strip() else "",
+        filters=dict(analysis.get("filters_applied") or {}),
+        passages=int(metrics.get("num_chunks") or len(result.get("sources") or [])),
+        retrieval_ms=float(metrics.get("retrieval_latency_ms") or 0.0),
+        generation_ms=float(metrics.get("generation_latency_ms") or 0.0),
+        calculation=_format_result(calculation),
+        program=pot.get("code") or None,
+        prompt_tokens=int(getattr(answer_obj, "prompt_tokens", 0) or 0),
+        completion_tokens=int(getattr(answer_obj, "completion_tokens", 0) or 0),
+        cached=bool((result.get("cache") or {}).get("hit")),
     )
 
 

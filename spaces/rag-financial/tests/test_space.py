@@ -108,9 +108,15 @@ def _pdf(tmp_path, name, lines, pages=1):
     from pypdf.generic import DictionaryObject
 
     page[NameObject("/Resources")] = DictionaryObject(
-        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): DictionaryObject(
-            {NameObject(k): NameObject(v) for k, v in font.items()}
-        )})}
+        {
+            NameObject("/Font"): DictionaryObject(
+                {
+                    NameObject("/F1"): DictionaryObject(
+                        {NameObject(k): NameObject(v) for k, v in font.items()}
+                    )
+                }
+            )
+        }
     )
     ops = "BT /F1 12 Tf 72 720 Td " + " ".join(f"({line}) Tj 0 -16 Td" for line in lines) + " ET"
     stream = DecodedStreamObject()
@@ -138,7 +144,9 @@ def test_missing_session_is_refused():
 
 @pytest.mark.asyncio
 async def test_one_visitors_document_is_invisible_to_another(pipeline, tmp_path):
-    alice_pdf = _pdf(tmp_path, "alice_secret.pdf", ["Alice merger codename Bluebird closes in May."])
+    alice_pdf = _pdf(
+        tmp_path, "alice_secret.pdf", ["Alice merger codename Bluebird closes in May."]
+    )
     await backend.ingest(alice_pdf, "session-alice", None, describe_charts=False)
     await backend.ingest(SAMPLE, "session-bob", None, describe_charts=False)
 
@@ -317,8 +325,18 @@ async def test_unexpected_model_failure_falls_back_without_internals(pipeline):
 def test_a_weak_second_match_is_not_quoted():
     question = "What was operating cash flow in the third quarter?"
     sources = [
-        backend.Source("f.pdf", 2, 1.0, "Operating cash flow was 3,308 million dollars for the third quarter of 2023."),
-        backend.Source("f.pdf", 1, 0.5, "Total revenues were 23,350 million dollars for the third quarter of 2023."),
+        backend.Source(
+            "f.pdf",
+            2,
+            1.0,
+            "Operating cash flow was 3,308 million dollars for the third quarter of 2023.",
+        ),
+        backend.Source(
+            "f.pdf",
+            1,
+            0.5,
+            "Total revenues were 23,350 million dollars for the third quarter of 2023.",
+        ),
     ]
     quotes = backend.best_quotes(question, sources)
     assert [q.page for q in quotes] == [2]
@@ -471,3 +489,57 @@ def test_css_uses_only_its_own_color_variables(app_module):
     silently drops the border or color that uses it."""
     used = set(re.findall(r"var\((--[\w-]+)", app_module.CSS))
     assert used and all(name.startswith("--fq-") for name in used), used
+
+
+# ── How this answer was made ─────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_answer_carries_a_trace_from_the_pipeline_result(pipeline):
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN)
+    t = result.trace
+    assert t is not None and t.passages == len(result.sources) > 0
+    assert t.intent and t.retrieval_ms >= 0
+    assert "How this answer was made" in render.answer(result)
+
+
+def test_trace_shows_the_calculation_and_program():
+    result = {
+        "analysis": {
+            "intent": "numerical_calculation",
+            "complexity": "moderate",
+            "rewritten_query": "growth of revenue",
+            "filters_applied": {"year": 2023},
+        },
+        "metrics": {"num_chunks": 3, "retrieval_latency_ms": 42.0, "generation_latency_ms": 1500.0},
+        "pot_result": {"result": 9.0012, "code": "result = (23350 - 21454) / 21454 * 100"},
+    }
+    t = backend._trace(result, "How much did revenue grow?")
+    assert t.calculation == "9.0012" and t.search_query == "growth of revenue"
+    html = render.trace(t)
+    assert "9.0012" in html and "21454" in html and "42 ms" in html and "1.5 s" in html
+    assert "year = 2023" in html
+
+
+@pytest.mark.parametrize(("value", "text"), [(12345.678, "12,345.678"), (10.0, "10"), (0, "0")])
+def test_calculation_results_are_formatted(value, text):
+    assert backend._format_result(value) == text
+
+
+def test_trace_is_escaped():
+    t = backend.Trace(
+        intent=PROBE,
+        complexity=PROBE,
+        search_query=PROBE,
+        filters={PROBE: PROBE},
+        calculation=PROBE,
+        program=PROBE,
+    )
+    html = render.trace(t)
+    assert "<script>" not in html and "<img" not in html
+
+
+def test_diagram_is_self_contained():
+    html = render.how_it_works()
+    assert "<svg" in html and "<script" not in html and "http" not in html.split("<svg")[1]

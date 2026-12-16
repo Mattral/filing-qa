@@ -78,6 +78,27 @@ CSS = """
 .fq-chip { margin-left: auto; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--fq-border) !important; color: var(--fq-muted) !important; }
 .fq-source-text { font-size: 0.88rem; line-height: 1.5; margin-top: 6px; white-space: pre-wrap; }
+.fq-trace { margin-top: 12px; border: 1px solid var(--fq-border) !important;
+  border-radius: 10px; padding: 8px 14px; font-size: 0.9rem; }
+.fq-trace summary { cursor: pointer; color: var(--fq-muted) !important; font-weight: 600; }
+.fq-steps { margin: 10px 0 4px; padding-left: 0; list-style: none; counter-reset: fq; }
+.fq-steps li { display: grid; grid-template-columns: 96px 1fr; gap: 10px; padding: 6px 0;
+  border-top: 1px solid var(--fq-border) !important; line-height: 1.45; }
+.fq-steps li:first-child { border-top: 0 !important; }
+.fq-step-name { font-weight: 600; color: var(--fq-accent) !important; }
+.fq-code { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 0.82rem;
+  background: var(--fq-accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fq-how { padding: 4px 2px; overflow-x: auto; }
+.fq-diagram { width: 100%; min-width: 700px; height: auto; max-width: 880px; display: block;
+  margin: 4px 0 10px; }
+.fq-d-box { fill: var(--fq-card); stroke: var(--fq-border); stroke-width: 1.2; }
+.fq-d-accent { stroke: var(--fq-accent); stroke-width: 1.6; }
+.fq-d-title { font-size: 14px; font-weight: 600; text-anchor: middle; fill: currentColor; }
+.fq-d-sub { font-size: 11px; text-anchor: middle; fill: var(--fq-muted); }
+.fq-d-label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; fill: var(--fq-muted);
+  text-transform: uppercase; }
+.fq-d-line { stroke: var(--fq-muted); stroke-width: 1.4; fill: none; }
+.fq-d-head { fill: var(--fq-muted); }
 #fq-footer { text-align: center; font-size: 0.85rem; color: var(--fq-muted) !important;
   padding: 18px 0 6px; }
 #fq-footer a { color: inherit !important; }
@@ -187,6 +208,9 @@ def create_demo() -> gr.Blocks:
 
             with gr.Column(scale=6, min_width=280):
                 output = gr.HTML(render.empty_answer())
+
+        with gr.Accordion("How it works", open=False):
+            gr.HTML(render.how_it_works())
 
         gr.HTML(
             f'<div id="fq-footer"><a href="{render.GITHUB_URL}">filing-qa</a> · '
