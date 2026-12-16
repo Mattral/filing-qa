@@ -452,7 +452,7 @@ for the full model/pricing table.
 **This demo mirrors [`src/filing_qa/`]({GITHUB_URL}/tree/main/src/filing_qa).**
 The full research codebase additionally includes: multi-tenancy · pgvector/Qdrant ·
 Redis semantic cache · LangGraph agentic flow · Program-of-Thought calculator ·
-OpenTelemetry · Prometheus/Grafana · Kubernetes · Terraform · RAGAS evaluation · 932 unit and integration tests in CI.
+OpenTelemetry · Prometheus/Grafana · Kubernetes · Terraform · RAGAS evaluation · unit and integration tests in CI.
 
 [**View the full codebase →**]({GITHUB_URL})
 """)
