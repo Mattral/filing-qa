@@ -12,7 +12,7 @@ from typing import Callable, List, Optional
 
 import httpx
 
-from filing_qa.config import Config, get_config
+from filing_qa.config import Config, get_config, is_hf_router
 from filing_qa.utils.exceptions import ConfigurationError
 
 OK, PROBLEM, SKIPPED = "ok", "problem", "off"
@@ -102,7 +102,11 @@ def run_checks(cfg: Optional[Config] = None, probe: bool = True) -> List[Check]:
         probed.add(vs.embedding_base_url)
 
     llm_setting = f"{llm.provider} {llm.model}"
-    if llm.provider == "openai":
+    if llm.provider == "openai" and is_hf_router(llm.base_url) and cfg.hf_token_source == "request":
+        checks.append(Check("llm", llm_setting, OK, "Hugging Face token set per request"))
+        if probe and llm.base_url not in probed:
+            checks.append(_probe_openai_compatible("llm server", llm.base_url))
+    elif llm.provider == "openai":
         try:
             cfg.openai_auth_headers(llm.base_url)
             checks.append(Check("llm", llm_setting, OK, llm.base_url or "api.openai.com"))

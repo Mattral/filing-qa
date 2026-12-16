@@ -92,7 +92,7 @@ class OpenAIGenerator(BaseGenerator):
         base = (self._cfg.base_url or _OPENAI_API_BASE).rstrip("/")
         self._chat_url = f"{base}/chat/completions"
         if is_hf_router(self._cfg.base_url):
-            get_config().get_hf_token()  # fail at startup, not at the first question
+            get_config().check_hf_token()  # fail at startup, not at the first question
 
     @property
     def name(self) -> str:

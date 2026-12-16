@@ -60,7 +60,7 @@ class OpenAIVisionDescriber(BaseVisionDescriber):
         self._chat_url = f"{base}/chat/completions"
         if is_hf_router(self._cfg.base_url):
             # describe() logs and skips failed images, so check the token up front.
-            get_config().get_hf_token()
+            get_config().check_hf_token()
 
     @property
     def name(self) -> str:

@@ -65,6 +65,18 @@ model served by Inference Providers works with `LLM_CONFIG__MODEL`; the router's
 at `https://router.huggingface.co/v1/models`. `HF_TOKEN` is only sent to
 `router.huggingface.co`.
 
+For an app where each user signs in with Hugging Face (as the Space does), set
+`HF_TOKEN_SOURCE=request` and run each user's calls with their own token:
+
+```python
+from filing_qa.utils.credentials import use_hf_token
+
+with use_hf_token(user_token):
+    answer = await pipeline.query(question)
+```
+
+In that mode `HF_TOKEN` is never used, so usage is never billed to the deployment's account.
+
 ## Local, better parsing: the `quality` profile
 
 unstructured `hi_res` parsing (layout model and OCR, needed for tables and scans), local

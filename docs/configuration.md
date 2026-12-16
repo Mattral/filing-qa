@@ -4,6 +4,7 @@
 |---|---|---|
 | `OPENAI_API_KEY` | — | **Required** for OpenAI models; optional with a non-OpenAI `LLM_CONFIG__BASE_URL` |
 | `HF_TOKEN` | — | Hugging Face token for Inference Providers (the `hf` profile, `hf` embedding provider, or a base URL on `router.huggingface.co`). Usage is billed to its account. Sent only to `router.huggingface.co` |
+| `HF_TOKEN_SOURCE` | `env` | `env`: Hugging Face calls use `HF_TOKEN`. `request`: they use only the token set for the current request with `filing_qa.utils.credentials.use_hf_token(token)`, and `HF_TOKEN` is never used, so a multi-user front end bills each signed-in user and never the deployment's account. A call without a request token fails |
 | `ENVIRONMENT` | `development` | `development\|staging\|production` |
 | `FILING_QA_PROFILE` | — | Settings preset: `local` (install `filing-qa[local]`, ~33 MB: pypdf parser, Qdrant local mode, embeddings and LLM from Ollama at `http://localhost:11434/v1`, no reranker, no Redis, no vision, no API key), `quality` (install `filing-qa[quality]`, ~500 MB: hi_res parsing with tesseract, local embeddings, cross-encoder, Qdrant local mode, Ollama LLM, no vision), `hf` (install `filing-qa[local]`: like `local`, but embeddings and LLM from Hugging Face Inference Providers with `HF_TOKEN`; vision off), `server` (the Docker image defaults). Any setting below overrides its preset value |
 | `LLM_CONFIG__PROVIDER` | `openai` | `openai`\|`gemini`\|`anthropic`\|`local_vllm` — pick any text generation backend |

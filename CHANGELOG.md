@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `HF_TOKEN_SOURCE=request` and `filing_qa.utils.credentials.use_hf_token()`: Hugging Face calls
+  use the token of the current request (for example a signed-in Space visitor), held in a
+  context variable and reset when the block ends. In this mode the configured `HF_TOKEN` is
+  never used, so calls without a request token fail instead of billing the deployment.
 - `FILING_QA_PROFILE=hf`: embeddings and answers from Hugging Face Inference Providers, billed
   to the account of `HF_TOKEN`; no local model server or GPU. Installs with `filing-qa[local]`.
   New embedding provider `hf` (feature extraction through the Hugging Face router, no torch)
