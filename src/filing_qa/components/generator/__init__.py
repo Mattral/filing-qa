@@ -28,9 +28,14 @@ import httpx
 import structlog
 
 from filing_qa.components.base import BaseGenerator, GeneratedAnswer, RetrievedChunk
-from filing_qa.config import get_config, is_hf_router
+from filing_qa.config import LLMConfig, get_config, is_hf_router
 from filing_qa.utils.cost_tracker import get_cost_tracker
 from filing_qa.utils.hf_errors import raise_for_hf_status
+from filing_qa.utils.provider_errors import (
+    aread_error_body,
+    raise_for_gemini_status,
+    raise_for_openai_status,
+)
 from filing_qa.utils.telemetry import async_trace_span
 
 logger = structlog.get_logger(__name__)
@@ -80,18 +85,35 @@ async def _sse_data_lines(response: httpx.Response) -> AsyncIterator[str]:
             yield line[5:].strip()
 
 
+def _explicit_key(api_key: Optional[str]) -> Optional[str]:
+    """A caller-supplied API key, stripped; None means "use the configured one"."""
+    if api_key is None:
+        return None
+    api_key = api_key.strip()
+    if not api_key:
+        raise ValueError("api_key must not be empty; pass None to use the configured key")
+    return api_key
+
+
 # ── OpenAI ─────────────────────────────────────────────────────────────────────
 
 
 class OpenAIGenerator(BaseGenerator):
-    """OpenAI-based generator with gpt-4o / gpt-4o-mini routing."""
+    """OpenAI-based generator with gpt-4o / gpt-4o-mini routing.
 
-    def __init__(self) -> None:
-        self._cfg = get_config().llm_config
+    ``llm_config`` and ``api_key`` override the configured ones for this instance, e.g. to
+    answer one request with the caller's own key. The key is sent only to ``base_url``.
+    """
+
+    def __init__(
+        self, llm_config: Optional[LLMConfig] = None, api_key: Optional[str] = None
+    ) -> None:
+        self._cfg = llm_config or get_config().llm_config
+        self._api_key = _explicit_key(api_key)
         self._cost_tracker = get_cost_tracker()
         base = (self._cfg.base_url or _OPENAI_API_BASE).rstrip("/")
         self._chat_url = f"{base}/chat/completions"
-        if is_hf_router(self._cfg.base_url):
+        if self._api_key is None and is_hf_router(self._cfg.base_url):
             get_config().check_hf_token()  # fail at startup, not at the first question
 
     @property
@@ -102,13 +124,17 @@ class OpenAIGenerator(BaseGenerator):
         if is_hf_router(self._cfg.base_url):
             raise_for_hf_status(response)  # clear errors for token and credit problems
         else:
-            response.raise_for_status()
+            raise_for_openai_status(response)
 
     def _prepare(
         self, query: str, context: List[RetrievedChunk], system_prompt: Optional[str]
     ) -> Tuple[str, Dict[str, str], Dict[str, Any]]:
         """Model choice, headers and request body shared by generate() and generate_stream()."""
-        auth = get_config().openai_auth_headers(self._cfg.base_url)
+        auth = (
+            {"Authorization": f"Bearer {self._api_key}"}
+            if self._api_key
+            else get_config().openai_auth_headers(self._cfg.base_url)
+        )
         model = (
             self._cfg.complex_query_model
             if (self._cfg.enable_model_routing and _is_complex_query(query))
@@ -222,7 +248,12 @@ class OpenAIGenerator(BaseGenerator):
             httpx.AsyncClient(timeout=self._cfg.timeout_seconds) as client,
             client.stream("POST", self._chat_url, headers=headers, json=payload) as response,
         ):
-            if self._cfg.fallback_model and response.status_code in (429, 503):
+            await aread_error_body(response)  # so 429 insufficient_quota can be told apart
+            if (
+                self._cfg.fallback_model
+                and response.status_code in (429, 503)
+                and "insufficient_quota" not in response.text
+            ):
                 use_fallback = True
             else:
                 self._raise_for_status(response)
@@ -269,8 +300,13 @@ class GeminiGenerator(BaseGenerator):
         "gemini-3.1-flash-lite": {"prompt": 0.05, "completion": 0.20},
     }
 
-    def __init__(self) -> None:
-        self._cfg = get_config().llm_config
+    def __init__(
+        self, llm_config: Optional[LLMConfig] = None, api_key: Optional[str] = None
+    ) -> None:
+        # llm_config and api_key override the configured ones for this instance (see
+        # OpenAIGenerator).
+        self._cfg = llm_config or get_config().llm_config
+        self._api_key = _explicit_key(api_key)
         self._cost_tracker = get_cost_tracker()
         # If the user hasn't overridden the model away from the OpenAI default,
         # use a sensible Gemini default instead.
@@ -286,8 +322,8 @@ class GeminiGenerator(BaseGenerator):
         return f"gemini/{self._default_model}"
 
     def _get_api_key(self) -> str:
-        # Reads GOOGLE_API_KEY from .env (via Config) or the process environment.
-        return get_config().get_google_key()
+        # The caller's key if given, else GOOGLE_API_KEY from .env or the environment.
+        return self._api_key or get_config().get_google_key()
 
     def _prepare(
         self, query: str, context: List[RetrievedChunk], system_prompt: Optional[str]
@@ -390,7 +426,7 @@ class GeminiGenerator(BaseGenerator):
             httpx.AsyncClient(timeout=self._cfg.timeout_seconds) as client,
         ):
             response = await client.post(url, json=payload, headers={"x-goog-api-key": api_key})
-            response.raise_for_status()
+            raise_for_gemini_status(response)
             data = response.json()
         latency_ms = (time.perf_counter() - start) * 1000
 
@@ -428,7 +464,8 @@ class GeminiGenerator(BaseGenerator):
                 "POST", url, json=payload, headers={"x-goog-api-key": api_key}
             ) as response,
         ):
-            response.raise_for_status()
+            await aread_error_body(response)
+            raise_for_gemini_status(response)
             async for data in _sse_data_lines(response):
                 event = json.loads(data)
                 usage = event.get("usageMetadata", usage)  # later events carry totals

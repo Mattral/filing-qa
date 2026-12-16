@@ -6,6 +6,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Answers with the caller's own API key: `OpenAIGenerator(llm_config=..., api_key=...)` and
+  `GeminiGenerator(llm_config=..., api_key=...)`, and `RAGPipeline.query(..., generator=...)` /
+  `query_stream(..., generator=...)` to answer one query (including its Program-of-Thought step)
+  with that generator. OpenAI and Gemini key, permission and quota errors (401/403, 429
+  `insufficient_quota`, Gemini `API_KEY_INVALID` and 429) now raise `AuthenticationError`,
+  `AuthorizationError` or `QuotaExceededError` with a message that does not contain the key; an
+  OpenAI rate limit still retries on the fallback model.
 - The Hugging Face Space is rebuilt on the filing-qa package (it was a separate implementation)
   with a new interface. Visitors sign in with Hugging Face and answers are billed to their own
   Inference Providers credits; the Space has no token of its own. Search works without signing

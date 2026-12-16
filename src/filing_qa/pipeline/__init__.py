@@ -84,6 +84,8 @@ class _QueryState:
     chunks: List[Any] = field(default_factory=list)
     retrieval_latency_s: float = 0.0
     pot_result: Any = None
+    # Generator for this query only (e.g. built with the caller's own API key).
+    generator: Any = None
 
     def trace_attributes(self) -> Dict[str, str]:
         return {
@@ -536,7 +538,7 @@ class RAGPipeline:
     # ── QUERY ─────────────────────────────────────────────────────────────────
 
     async def _run_program_of_thought(
-        self, query: str, chunks: List[Any], tenant_id: str
+        self, query: str, chunks: List[Any], tenant_id: str, generator: Any
     ) -> Optional[Any]:
         """Ask the LLM for a calculation program over the context, then sandbox it.
 
@@ -552,7 +554,7 @@ class RAGPipeline:
         )
 
         try:
-            codegen = await self._generator.generate(
+            codegen = await generator.generate(
                 query=query,
                 context=chunks,
                 tenant_id=tenant_id,
@@ -596,9 +598,16 @@ class RAGPipeline:
         top_k: int = 5,
         filters: Optional[Dict[str, Any]] = None,
         system_prompt: Optional[str] = None,
+        generator: Optional[Any] = None,
     ) -> Dict[str, Any]:
-        """Execute a full RAG query with QueryAnalyzer routing, guardrails, and audit."""
-        early, state = await self._begin_query(query_text, tenant_id, top_k, filters, system_prompt)
+        """Execute a full RAG query with QueryAnalyzer routing, guardrails, and audit.
+
+        ``generator`` replaces the pipeline's own generator for this query only (answer and
+        Program-of-Thought), e.g. one built with the caller's own API key.
+        """
+        early, state = await self._begin_query(
+            query_text, tenant_id, top_k, filters, system_prompt, generator
+        )
         if early is not None:
             return early
 
@@ -607,8 +616,8 @@ class RAGPipeline:
 
             t1 = time.perf_counter()
             answer = None
-            if self._generator and state.chunks:
-                answer = await self._generator.generate(
+            if state.generator and state.chunks:
+                answer = await state.generator.generate(
                     query=state.effective_query,
                     context=state.chunks,
                     tenant_id=state.tenant_id,
@@ -670,6 +679,7 @@ class RAGPipeline:
         top_k: int = 5,
         filters: Optional[Dict[str, Any]] = None,
         system_prompt: Optional[str] = None,
+        generator: Optional[Any] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         """Same pipeline as :meth:`query`, but yields the answer as it is generated.
 
@@ -684,9 +694,11 @@ class RAGPipeline:
         Guardrails need the complete answer, so they run after the last token:
         streamed text is unvalidated until the ``done`` event reports
         ``result["guardrails"]``. Early exits (quota, blocked query) and
-        semantic-cache hits produce a single ``done`` event.
+        semantic-cache hits produce a single ``done`` event. ``generator`` is as in :meth:`query`.
         """
-        early, state = await self._begin_query(query_text, tenant_id, top_k, filters, system_prompt)
+        early, state = await self._begin_query(
+            query_text, tenant_id, top_k, filters, system_prompt, generator
+        )
         if early is not None:
             yield {"event": "done", "result": _public_payload(early)}
             return
@@ -701,8 +713,8 @@ class RAGPipeline:
 
             t1 = time.perf_counter()
             answer = None
-            if self._generator and state.chunks:
-                async for item in self._generator.generate_stream(
+            if state.generator and state.chunks:
+                async for item in state.generator.generate_stream(
                     query=state.effective_query,
                     context=state.chunks,
                     tenant_id=state.tenant_id,
@@ -724,6 +736,7 @@ class RAGPipeline:
         top_k: int,
         filters: Optional[Dict[str, Any]],
         system_prompt: Optional[str],
+        generator: Optional[Any] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[_QueryState]]:
         """Quota, analysis and semantic cache. Returns (early payload, None) or (None, state)."""
         tenant_id = tenant_id or self._config.multi_tenancy_config.default_tenant
@@ -758,6 +771,7 @@ class RAGPipeline:
             effective_top_k=max(top_k, analysis.suggested_top_k),
             effective_query=analysis.rewritten_query,
             system_prompt=system_prompt,
+            generator=generator or self._generator,
         )
 
         # Semantic cache check — skip retrieval + generation entirely on a hit.
@@ -804,9 +818,9 @@ class RAGPipeline:
             )
         state.retrieval_latency_s = time.perf_counter() - t0
 
-        if state.analysis.use_pot and state.chunks and self._generator:
+        if state.analysis.use_pot and state.chunks and state.generator:
             state.pot_result = await self._run_program_of_thought(
-                state.effective_query, state.chunks, state.tenant_id
+                state.effective_query, state.chunks, state.tenant_id, state.generator
             )
 
     def _generation_prompt(self, state: _QueryState) -> Optional[str]:
