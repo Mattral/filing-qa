@@ -3,16 +3,22 @@
 - Each browser session gets its own tenant, derived on the server from Gradio's session
   hash, so visitors never see each other's documents or cached answers.
 - Embeddings run in the Space (BAAI/bge-small-en-v1.5), so search works without signing in.
-- Answers and chart descriptions run on Hugging Face Inference Providers with the signed-in
-  visitor's own token (HF_TOKEN_SOURCE=request). The Space has no token of its own to fall
-  back to.
+- Written answers use the visitor's own account, never the Space's: either their own OpenAI
+  or Gemini API key (used for that question only, never stored), or Hugging Face Inference
+  Providers with their sign-in token (HF_TOKEN_SOURCE=request). Chart descriptions need the
+  sign-in. The Space has no key or token of its own to fall back to.
+- No visitor leaves with only an error: without a written answer (no key, no sign-in, or the
+  model call failed) they get the passages search found and the sentences from them that best
+  match the question, quoted as they are.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -35,6 +41,12 @@ for _key, _value in _SPACE_DEFAULTS.items():
 MAX_FILE_MB = 25
 MAX_PAGES = 80
 TOP_K = 5
+# Visitor-key providers. Models come from the package's config defaults unless a Space
+# variable (SPACE_OPENAI_MODEL, SPACE_GEMINI_MODEL) names one.
+KEY_PROVIDERS = ("openai", "gemini")
+MAX_KEY_CHARS = 300
+
+logger = logging.getLogger(__name__)
 
 
 class VisitorError(Exception):
@@ -59,14 +71,28 @@ class IngestOutcome:
 
 
 @dataclass
+class Quote:
+    """A sentence copied from a passage, as is."""
+
+    text: str
+    document: str
+    page: Optional[int]
+
+
+@dataclass
 class Answer:
     question: str
-    answer: Optional[str]  # None when the visitor is not signed in
+    answer: Optional[str]  # None: no written answer (see notice)
     sources: List[Source] = field(default_factory=list)
     model: str = ""
     latency_ms: float = 0.0
     grounded: Optional[bool] = None
     ungrounded_numbers: List[str] = field(default_factory=list)
+    # Without a written answer: the best-matching sentences, and why there is no answer
+    # (None: the visitor has not signed in or added a key).
+    quotes: List[Quote] = field(default_factory=list)
+    notice: Optional[str] = None
+    billed_to: str = ""  # whose account paid for the answer, for the visitor's information
 
 
 def tenant_for_session(session_hash: str) -> str:
@@ -156,8 +182,114 @@ def _sources_from_chunks(chunks: List[Dict[str, Any]]) -> List[Source]:
     ]
 
 
-async def ask(question: str, session_hash: str, token: Optional[str]) -> Answer:
-    """Signed in: a cited answer. Not signed in: the passages search found."""
+_STOPWORDS = frozenset(
+    {
+        "a", "about", "an", "and", "are", "as", "at", "be", "by", "did", "does", "for",
+        "from", "had", "has", "have", "how", "in", "is", "it", "its", "of", "on", "or",
+        "per", "that", "the", "their", "there", "this", "to", "was", "were", "what", "when",
+        "which", "who", "why", "with", "during", "over", "compared", "versus", "vs", "total"
+    }
+)
+
+
+def _terms(text: str) -> set:
+    return {
+        word.rstrip("s")
+        for word in re.findall(r"[a-z0-9]+", text.lower())
+        if len(word) > 2 and word not in _STOPWORDS
+    }
+
+
+def best_quotes(question: str, sources: List[Source], limit: int = 2) -> List[Quote]:
+    """Sentences from the top passages that share the most words with the question.
+
+    No model: the sentences are copied as they are, so they cannot invent anything. Sentences
+    with figures rank a little higher, since most questions here ask for a number. A further
+    sentence is shown only if it matches nearly as well as the best one.
+    """
+    wanted = _terms(question)
+    if not wanted:
+        return []
+    scored = []
+    for rank, source in enumerate(sources[:3]):
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", source.text):
+            sentence = sentence.strip()
+            if not 20 <= len(sentence) <= 400:
+                continue
+            overlap = len(wanted & _terms(sentence))
+            if overlap:
+                bonus = 0.5 if re.search(r"\d", sentence) else 0.0
+                scored.append((overlap + bonus - 0.1 * rank, sentence, source))
+    scored.sort(key=lambda item: -item[0])
+    quotes: List[Quote] = []
+    for score, sentence, source in scored:
+        if score < 0.6 * scored[0][0]:
+            break
+        if all(sentence != q.text for q in quotes):
+            quotes.append(Quote(text=sentence, document=source.document, page=source.page))
+        if len(quotes) == limit:
+            break
+    return quotes
+
+
+def key_generator(provider: str, api_key: str):
+    """A generator that bills this visitor's own key, for one question."""
+    from filing_qa.components.generator import GeminiGenerator, OpenAIGenerator
+    from filing_qa.config import LLMConfig
+
+    key = (api_key or "").strip()
+    if len(key) > MAX_KEY_CHARS or any(ch.isspace() for ch in key):
+        raise VisitorError("That API key does not look right. Paste the key on its own.")
+    provider = (provider or "").strip().lower()
+    if provider not in KEY_PROVIDERS:
+        raise VisitorError("Choose OpenAI or Gemini for your API key.")
+    model = os.environ.get(f"SPACE_{provider.upper()}_MODEL")
+    # Fresh settings, not the Space's own: the default endpoint of each provider, one model,
+    # no fallback model (each retry would be billed to the visitor).
+    cfg = LLMConfig(
+        provider=provider,
+        fallback_model=None,
+        enable_model_routing=False,
+        **({"model": model} if model else {}),
+    )
+    if provider == "openai":
+        return OpenAIGenerator(llm_config=cfg, api_key=key)
+    return GeminiGenerator(llm_config=cfg, api_key=key)
+
+
+async def _search(pipeline, question: str, tenant: str) -> List[Source]:
+    found = await pipeline.retrieve(question, tenant_id=tenant, top_k=TOP_K)
+    if found.get("status") != "success":
+        raise VisitorError(found.get("error") or "The search failed.")
+    return _sources_from_chunks(found["chunks"])
+
+
+async def _without_answer(
+    pipeline, question: str, tenant: str, notice: Optional[str] = None
+) -> Answer:
+    sources = await _search(pipeline, question, tenant)
+    return Answer(
+        question=question,
+        answer=None,
+        sources=sources,
+        quotes=best_quotes(question, sources),
+        notice=notice,
+    )
+
+
+async def ask(
+    question: str,
+    session_hash: str,
+    token: Optional[str],
+    provider: str = "",
+    api_key: str = "",
+) -> Answer:
+    """A cited answer billed to the visitor's key or sign-in; otherwise what search found.
+
+    A visitor's own API key takes precedence over their sign-in. If the model call fails
+    (no credits, bad key, provider down), the visitor still gets the search results and the
+    best-matching sentences, with a note saying why there is no written answer.
+    """
     from filing_qa.utils.credentials import use_hf_token
 
     question = (question or "").strip()
@@ -166,14 +298,27 @@ async def ask(question: str, session_hash: str, token: Optional[str]) -> Answer:
     tenant = tenant_for_session(session_hash)
     pipeline = await get_pipeline()
 
-    if not token:
-        found = await pipeline.retrieve(question, tenant_id=tenant, top_k=TOP_K)
-        if found.get("status") != "success":
-            raise VisitorError(found.get("error") or "The search failed.")
-        return Answer(question=question, answer=None, sources=_sources_from_chunks(found["chunks"]))
+    generator = key_generator(provider, api_key) if (api_key or "").strip() else None
+    if generator is None and not token:
+        return await _without_answer(pipeline, question, tenant)
 
-    with use_hf_token(token):
-        result = await pipeline.query(question, tenant_id=tenant, top_k=TOP_K)
+    try:
+        if generator is not None:
+            result = await pipeline.query(
+                question, tenant_id=tenant, top_k=TOP_K, generator=generator
+            )
+            billed_to = f"your {'OpenAI' if provider.lower() == 'openai' else 'Gemini'} key"
+        else:
+            with use_hf_token(token):
+                result = await pipeline.query(question, tenant_id=tenant, top_k=TOP_K)
+            billed_to = "your Hugging Face account"
+    except VisitorError:
+        raise
+    except Exception as exc:
+        # Only the type is logged: messages of some HTTP errors carry request details.
+        logger.warning("answer_failed: %s", type(exc).__name__)
+        return await _without_answer(pipeline, question, tenant, notice=model_failure(exc))
+
     if result.get("status") != "success":
         raise VisitorError(result.get("error") or "The question could not be answered.")
     answer_obj = result.get("answer_obj")
@@ -194,7 +339,21 @@ async def ask(question: str, session_hash: str, token: Optional[str]) -> Answer:
         latency_ms=float((result.get("metrics") or {}).get("total_latency_ms") or 0.0),
         grounded=guard.get("numeric_grounding_passed"),
         ungrounded_numbers=[str(n) for n in guard.get("ungrounded_numbers") or []],
+        billed_to=billed_to,
     )
+
+
+def model_failure(exc: Exception) -> str:
+    """Why there is no written answer, for the visitor; never internal exception text."""
+    from filing_qa.utils.exceptions import RAGError
+
+    if isinstance(exc, RAGError) and exc.code in (
+        "QUOTA_EXCEEDED",
+        "AUTHENTICATION_ERROR",
+        "AUTHORIZATION_ERROR",
+    ):
+        return exc.message  # written for users: credits, key, permission
+    return "The model service did not respond as expected, so there is no written answer."
 
 
 def friendly_error(exc: Exception) -> str:

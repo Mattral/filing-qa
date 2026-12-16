@@ -9,7 +9,7 @@ from __future__ import annotations
 from html import escape
 from typing import List, Optional
 
-from space_backend import Answer, IngestOutcome, Source
+from space_backend import Answer, IngestOutcome, Quote, Source
 
 GITHUB_URL = "https://github.com/Mattral/filing-qa"
 
@@ -23,13 +23,13 @@ def signin_banner(username: Optional[str]) -> str:
         return (
             '<div class="fq-banner fq-banner-ok">'
             f"Signed in as <b>{escape(username)}</b>. Answers and chart descriptions use your "
-            "Hugging Face Inference Providers credits.</div>"
+            "Hugging Face Inference Providers credits, unless you add your own API key.</div>"
         )
     return (
         '<div class="fq-banner">'
-        "<b>Search works without an account.</b> To get written answers, sign in with "
-        "Hugging Face: the model calls are billed to your own account (free accounts get "
-        "monthly credits), never to this Space.</div>"
+        "<b>Search works without an account.</b> For written answers, sign in with Hugging "
+        "Face or add your own OpenAI or Gemini key: the model calls are billed to your own "
+        "account, never to this Space.</div>"
     )
 
 
@@ -79,14 +79,35 @@ def _sources(sources: List[Source]) -> str:
     return "".join(cards)
 
 
+def _quotes(quotes: List[Quote]) -> str:
+    items = "".join(
+        f'<blockquote class="fq-quote">{escape(q.text)}'
+        f'<span class="fq-chip">{escape(_page(q))}</span></blockquote>'
+        for q in quotes
+    )
+    return (
+        '<div class="fq-section">Best-matching sentences</div>'
+        f"{items}"
+        '<div class="fq-meta">Copied from the filing as they are; no AI model was used.</div>'
+    )
+
+
 def answer(result: Answer) -> str:
     parts = [f'<div class="fq-question">{escape(result.question)}</div>']
     if result.answer is None:
-        parts.append(
-            '<div class="fq-answer fq-answer-locked">'
-            "Sign in with Hugging Face (top right) to get a written answer. "
-            "Below are the passages search found.</div>"
-        )
+        if result.notice:
+            parts.append(
+                '<div class="fq-notice"><b>No written answer this time.</b> '
+                f"{escape(result.notice)} Below is what search found.</div>"
+            )
+        else:
+            parts.append(
+                '<div class="fq-notice">For a written answer, sign in with Hugging Face (top '
+                "right) or add your own API key under the question. Below is what search "
+                "found.</div>"
+            )
+        if result.quotes:
+            parts.append(_quotes(result.quotes))
     else:
         parts.append(f'<div class="fq-answer">{escape(result.answer)}</div>')
         if result.grounded is False and result.ungrounded_numbers:
@@ -101,6 +122,8 @@ def answer(result: Answer) -> str:
                 "below. This does not prove each number is used correctly.</div>"
             )
         meta = []
+        if result.billed_to:
+            meta.append(f"billed to {escape(result.billed_to)}")
         if result.model:
             meta.append(escape(result.model))
         if result.latency_ms:

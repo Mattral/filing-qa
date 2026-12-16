@@ -57,6 +57,7 @@ class RecordingGenerator(BaseGenerator):
 
     def __init__(self):
         self.tokens_seen = []
+        self.fail_with = None  # an exception to raise instead of answering
 
     @property
     def name(self) -> str:
@@ -64,6 +65,8 @@ class RecordingGenerator(BaseGenerator):
 
     async def generate(self, query, context, tenant_id=None, system_prompt=None):
         self.tokens_seen.append(request_hf_token())
+        if self.fail_with is not None:
+            raise self.fail_with
         return GeneratedAnswer(
             answer=f"Based on {context[0].source_document}.",
             citations=context,
@@ -168,6 +171,164 @@ async def test_signed_in_answer_runs_with_the_visitors_token_only(pipeline):
     assert request_hf_token() is None  # cleared after the request
 
 
+# ── Visitor API keys ─────────────────────────────────────────────────────────
+
+VISITOR_KEY = "sk-visitor-key-for-tests"
+OPENAI_OK = {
+    "choices": [{"message": {"content": "Operating cash flow was $3,308 million [1]."}}],
+    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+}
+
+
+@pytest.fixture
+def provider_http(monkeypatch):
+    """Mock the OpenAI and Gemini APIs; record each request. Nothing leaves the machine."""
+    import httpx
+
+    sent = []
+    replies = []
+    real_client = httpx.AsyncClient
+
+    async def handler(request):
+        sent.append(request)
+        return replies.pop(0)
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *a, **k: real_client(*a, **k, transport=httpx.MockTransport(handler)),
+    )
+    return sent, replies
+
+
+@pytest.mark.asyncio
+async def test_visitor_key_answers_with_that_key_only(pipeline, provider_http):
+    import httpx
+
+    sent, replies = provider_http
+    replies.append(httpx.Response(200, json=OPENAI_OK))
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN, "openai", VISITOR_KEY)
+
+    assert result.answer.startswith("Operating cash flow was $3,308 million")
+    assert result.billed_to == "your OpenAI key"
+    (request,) = sent
+    assert request.url.host == "api.openai.com"
+    assert request.headers["Authorization"] == f"Bearer {VISITOR_KEY}"
+    assert VISITOR_TOKEN not in str(request.headers)
+    assert pipeline.tokens_seen == []  # the key wins over the sign-in
+    # Nothing kept: the next visitor without a key gets the Space's normal path.
+    assert backend._pipeline._generator is pipeline
+
+
+@pytest.mark.asyncio
+async def test_gemini_key_goes_to_google_in_a_header(pipeline, provider_http):
+    import httpx
+
+    sent, replies = provider_http
+    replies.append(
+        httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "It was $3,308 million."}]}}]},
+        )
+    )
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    result = await backend.ask("operating cash flow", "s1", None, "gemini", "AIza-visitor")
+
+    assert result.billed_to == "your Gemini key"
+    (request,) = sent
+    assert request.url.host == "generativelanguage.googleapis.com"
+    assert request.headers["x-goog-api-key"] == "AIza-visitor"
+    assert "AIza-visitor" not in str(request.url)
+
+
+@pytest.mark.parametrize(
+    ("provider", "key", "match"),
+    [
+        ("openai", "sk-a b", "does not look right"),
+        ("openai", "x" * (backend.MAX_KEY_CHARS + 1), "does not look right"),
+        ("other", "sk-ok", "OpenAI or Gemini"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_malformed_keys_are_refused(pipeline, provider, key, match):
+    with pytest.raises(backend.VisitorError, match=match):
+        await backend.ask("operating cash flow", "s1", None, provider, key)
+
+
+# ── Never only an error ──────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_signed_out_gets_the_best_matching_sentence(pipeline):
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    result = await backend.ask("What was operating cash flow in the third quarter?", "s1", None)
+    assert result.answer is None and result.notice is None
+    assert result.quotes, "expected a quoted sentence"
+    top = result.quotes[0]
+    assert "3,308" in top.text and top.page == 2
+    # Quoted as is: the sentence appears verbatim in a passage.
+    assert any(top.text in s.text for s in result.sources)
+
+
+@pytest.mark.asyncio
+async def test_no_credits_falls_back_to_search_with_a_reason(pipeline):
+    from filing_qa.utils.exceptions import QuotaExceededError
+
+    pipeline.fail_with = QuotaExceededError("Your credits are used up (HTTP 402).")
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN)
+
+    assert result.answer is None
+    assert "credits are used up" in result.notice
+    assert result.sources and result.quotes
+    assert request_hf_token() is None
+
+
+@pytest.mark.asyncio
+async def test_rejected_key_falls_back_without_echoing_the_key(pipeline, provider_http):
+    import httpx
+
+    _, replies = provider_http
+    replies.append(httpx.Response(401, json={"error": {"code": "invalid_api_key"}}))
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    result = await backend.ask("operating cash flow", "s1", None, "openai", VISITOR_KEY)
+
+    assert result.answer is None and result.sources
+    assert "rejected the API key" in result.notice
+    assert VISITOR_KEY not in result.notice
+
+
+@pytest.mark.asyncio
+async def test_unexpected_model_failure_falls_back_without_internals(pipeline):
+    pipeline.fail_with = RuntimeError("/srv/app/secret/path exploded")
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN)
+
+    assert result.answer is None and result.sources
+    assert "secret" not in result.notice
+
+
+def test_a_weak_second_match_is_not_quoted():
+    question = "What was operating cash flow in the third quarter?"
+    sources = [
+        backend.Source("f.pdf", 2, 1.0, "Operating cash flow was 3,308 million dollars for the third quarter of 2023."),
+        backend.Source("f.pdf", 1, 0.5, "Total revenues were 23,350 million dollars for the third quarter of 2023."),
+    ]
+    quotes = backend.best_quotes(question, sources)
+    assert [q.page for q in quotes] == [2]
+
+
+def test_quotes_need_shared_words():
+    source = backend.Source("f.pdf", 1, 1.0, "Revenue grew strongly this year in all regions.")
+    assert backend.best_quotes("operating cash flow", [source]) == []
+
+
 @pytest.mark.asyncio
 async def test_chart_descriptions_need_sign_in(pipeline):
     with pytest.raises(backend.VisitorError, match="Sign in"):
@@ -211,10 +372,25 @@ def test_answer_and_passages_are_escaped():
             model=PROBE,
             grounded=False,
             ungrounded_numbers=[PROBE],
+            billed_to=PROBE,
         )
     )
     assert "<script>" not in html and "<img" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_quotes_and_notices_are_escaped():
+    html = render.answer(
+        backend.Answer(
+            question="q",
+            answer=None,
+            sources=[backend.Source(document=PROBE, page=1, score=1.0, text=PROBE)],
+            quotes=[backend.Quote(text=PROBE, document=PROBE, page=1)],
+            notice=PROBE,
+        )
+    )
+    assert "<script>" not in html and "<img" not in html
+    assert "no AI model was used" in html
 
 
 def test_status_and_errors_are_escaped():
