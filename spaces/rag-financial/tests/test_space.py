@@ -270,3 +270,11 @@ def test_readme_metadata_fits_hub_limits():
     meta = yaml.safe_load(text.split("---")[1])
     assert len(meta["short_description"]) <= 60
     assert meta["hf_oauth"] is True and "inference-api" in meta["hf_oauth_scopes"]
+
+
+def test_package_is_installed_from_a_pinned_archive():
+    """git+https fails on the Space builder (Git LFS); a commit archive does not."""
+    lines = (SPACE_DIR / "requirements.txt").read_text().splitlines()
+    (req,) = [line for line in lines if line.startswith("filing-qa")]
+    assert "git+" not in req
+    assert re.search(r"/archive/[0-9a-f]{40}\.tar\.gz$", req), req

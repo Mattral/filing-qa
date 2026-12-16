@@ -1,4 +1,6 @@
 # Filing Q&A Space. Gradio itself comes from sdk_version in README.md.
-# The app is a thin interface over the filing-qa package, pinned to a commit on main.
+# The app is a thin interface over the filing-qa package, installed from GitHub's source
+# archive of a commit on main. Not git+https: the Space builder clones with Git LFS, and this
+# folder's .gitattributes marks PDFs as LFS files, which breaks the checkout.
 --extra-index-url https://download.pytorch.org/whl/cpu
-filing-qa[local,local-models] @ git+https://github.com/Mattral/filing-qa@7e31ef6f3bfddab7c823af6d8dab4731fe154095
+filing-qa[local,local-models] @ https://github.com/Mattral/filing-qa/archive/16085197feed5877bd124c9867b463e6cc678252.tar.gz
