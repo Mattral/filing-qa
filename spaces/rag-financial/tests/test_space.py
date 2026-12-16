@@ -260,3 +260,13 @@ def test_app_builds(monkeypatch):
     import app
 
     assert isinstance(app.demo, gradio.Blocks)
+
+
+def test_readme_metadata_fits_hub_limits():
+    """The Hub rejects an upload whose short_description is over 60 characters."""
+    import yaml
+
+    text = (SPACE_DIR / "README.md").read_text()
+    meta = yaml.safe_load(text.split("---")[1])
+    assert len(meta["short_description"]) <= 60
+    assert meta["hf_oauth"] is True and "inference-api" in meta["hf_oauth_scopes"]

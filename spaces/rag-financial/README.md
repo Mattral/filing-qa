@@ -9,7 +9,7 @@ app_file: app.py
 pinned: true
 python_version: "3.11"
 license: mit
-short_description: Ask a 10-K or 10-Q a question, get answers with page citations
+short_description: Ask a 10-K or 10-Q a question, get cited answers
 hf_oauth: true
 hf_oauth_scopes:
   - inference-api
