@@ -28,8 +28,9 @@ import httpx
 import structlog
 
 from filing_qa.components.base import BaseGenerator, GeneratedAnswer, RetrievedChunk
-from filing_qa.config import get_config
+from filing_qa.config import get_config, is_hf_router
 from filing_qa.utils.cost_tracker import get_cost_tracker
+from filing_qa.utils.hf_errors import raise_for_hf_status
 from filing_qa.utils.telemetry import async_trace_span
 
 logger = structlog.get_logger(__name__)
@@ -90,10 +91,18 @@ class OpenAIGenerator(BaseGenerator):
         self._cost_tracker = get_cost_tracker()
         base = (self._cfg.base_url or _OPENAI_API_BASE).rstrip("/")
         self._chat_url = f"{base}/chat/completions"
+        if is_hf_router(self._cfg.base_url):
+            get_config().get_hf_token()  # fail at startup, not at the first question
 
     @property
     def name(self) -> str:
         return f"openai/{self._cfg.model}"
+
+    def _raise_for_status(self, response: httpx.Response) -> None:
+        if is_hf_router(self._cfg.base_url):
+            raise_for_hf_status(response)  # clear errors for token and credit problems
+        else:
+            response.raise_for_status()
 
     def _prepare(
         self, query: str, context: List[RetrievedChunk], system_prompt: Optional[str]
@@ -163,7 +172,7 @@ class OpenAIGenerator(BaseGenerator):
             try:
                 async with httpx.AsyncClient(timeout=self._cfg.timeout_seconds) as client:
                     response = await client.post(self._chat_url, headers=headers, json=payload)
-                    response.raise_for_status()
+                    self._raise_for_status(response)
                     data = response.json()
             except httpx.HTTPStatusError as exc:
                 if self._cfg.fallback_model and exc.response.status_code in (429, 503):
@@ -173,7 +182,7 @@ class OpenAIGenerator(BaseGenerator):
                     payload["model"] = self._cfg.fallback_model
                     async with httpx.AsyncClient(timeout=self._cfg.timeout_seconds) as client:
                         response = await client.post(self._chat_url, headers=headers, json=payload)
-                        response.raise_for_status()
+                        self._raise_for_status(response)
                         data = response.json()
                         model = self._cfg.fallback_model
                 else:
@@ -216,7 +225,7 @@ class OpenAIGenerator(BaseGenerator):
             if self._cfg.fallback_model and response.status_code in (429, 503):
                 use_fallback = True
             else:
-                response.raise_for_status()
+                self._raise_for_status(response)
                 async for data in _sse_data_lines(response):
                     if data == "[DONE]":
                         break

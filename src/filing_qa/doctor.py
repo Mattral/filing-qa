@@ -130,13 +130,13 @@ def run_checks(cfg: Optional[Config] = None, probe: bool = True) -> List[Check]:
         checks.append(Check("cache", "redis", OK, "not probed"))
 
     vision = cfg.vision_config
-    checks.append(
-        Check(
-            "vision",
-            vision.provider if vision.enabled else "disabled",
-            OK if vision.enabled else SKIPPED,
-        )
-    )
+    if vision.enabled:
+        from filing_qa.components.vision import build_vision_describer
+
+        setting = f"{vision.provider} {vision.model}"
+        checks.append(_construct("vision", setting, build_vision_describer))
+    else:
+        checks.append(Check("vision", "disabled", SKIPPED))
     if cfg.enable_colpali:
         checks.append(Check("colpali", "ENABLE_COLPALI=true", PROBLEM, "not wired into retrieval"))
     return checks

@@ -1,4 +1,4 @@
-"""Embedding implementations: OpenAI, Voyage, local sentence-transformers.
+"""Embedding implementations: OpenAI, Voyage, Cohere, Hugging Face, local sentence-transformers.
 
 All implement BaseEmbedder with Redis caching and batch support.
 """
@@ -18,11 +18,14 @@ from filing_qa.components.base import BaseEmbedder
 from filing_qa.config import get_config
 from filing_qa.utils.deps import require_package
 from filing_qa.utils.exceptions import ConfigurationError
+from filing_qa.utils.hf_errors import raise_for_hf_status
 from filing_qa.utils.telemetry import record_cache_hit
 
 logger = structlog.get_logger(__name__)
 
 _OPENAI_API_BASE = "https://api.openai.com/v1"
+# Feature extraction on Hugging Face Inference Providers (the router has no /v1/embeddings).
+_HF_INFERENCE_BASE = "https://router.huggingface.co/hf-inference/models"
 
 
 class RedisEmbeddingCache:
@@ -137,6 +140,73 @@ class OpenAIEmbedder(BaseEmbedder):
                     await self._cache.set(texts[abs_idx], self._model, vec)
 
         return [r for r in results if r is not None]
+
+
+class HFInferenceEmbedder(BaseEmbedder):
+    """Sentence embeddings from Hugging Face Inference Providers, billed to HF_TOKEN.
+
+    Same vectors as the `local` provider for the same model (e.g. BAAI/bge-small-en-v1.5),
+    without installing torch or sentence-transformers.
+    """
+
+    _BATCH_SIZE = 32
+
+    def __init__(self) -> None:
+        cfg = get_config()
+        self._cfg = cfg.vector_store_config
+        cfg.get_hf_token()  # fail at startup, not at the first ingest
+        self._model = self._cfg.embedding_model
+        self._dim = self._cfg.embedding_dim
+        self._url = f"{_HF_INFERENCE_BASE}/{self._model}/pipeline/feature-extraction"
+
+    @property
+    def name(self) -> str:
+        return f"hf/{self._model}"
+
+    @property
+    def dimension(self) -> int:
+        return self._dim
+
+    async def embed_query(self, query: str) -> List[float]:
+        return (await self.embed([query]))[0]
+
+    async def embed(self, texts: List[str]) -> List[List[float]]:
+        headers = {"Authorization": f"Bearer {get_config().get_hf_token()}"}
+        vectors: List[List[float]] = []
+        async with httpx.AsyncClient(timeout=60) as client:
+            for start in range(0, len(texts), self._BATCH_SIZE):
+                batch = texts[start : start + self._BATCH_SIZE]
+                resp = await client.post(
+                    self._url,
+                    headers=headers,
+                    json={"inputs": batch, "normalize": True, "truncate": True},
+                )
+                raise_for_hf_status(resp)
+                vectors.extend(self._check(resp.json(), len(batch)))
+        return vectors
+
+    def _check(self, data: object, expected: int) -> List[List[float]]:
+        """One flat vector of embedding_dim floats per input, or a clear error."""
+        ok = (
+            isinstance(data, list)
+            and len(data) == expected
+            and all(isinstance(v, list) and v and isinstance(v[0], (int, float)) for v in data)
+        )
+        if not ok:
+            raise ConfigurationError(
+                f"Embedding model {self._model!r} on Hugging Face did not return one vector "
+                "per text. Use a sentence-embedding model (feature-extraction task), "
+                "e.g. BAAI/bge-small-en-v1.5",
+                config_key="VECTOR_STORE_CONFIG__EMBEDDING_MODEL",
+            )
+        for vec in data:
+            if len(vec) != self._dim:
+                raise ConfigurationError(
+                    f"Embedding model {self._model!r} returned {len(vec)}-dimensional "
+                    f"vectors, but VECTOR_STORE_CONFIG__EMBEDDING_DIM={self._dim}",
+                    config_key="VECTOR_STORE_CONFIG__EMBEDDING_DIM",
+                )
+        return data  # type: ignore[return-value]
 
 
 class LocalEmbedder(BaseEmbedder):
@@ -368,6 +438,7 @@ def build_embedder(provider: Optional[str] = None) -> BaseEmbedder:
         "local": LocalEmbedder,
         "voyage": VoyageEmbedder,
         "cohere": CohereEmbedder,
+        "hf": HFInferenceEmbedder,
     }
     embedder_cls = providers.get(name)
     if embedder_cls is None:

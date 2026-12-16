@@ -8,6 +8,7 @@ only settings.
 |---|---|---|---|---|
 | Try it on a filing, no install | [Hugging Face Space](https://huggingface.co/spaces/Mattral/RAG-Financial-Multimodal) | nothing | nothing | – |
 | Learn, build on it, or evaluate it on your machine, for free | `local` profile | `pip install -e ".[local]"` | [Ollama](https://ollama.com) (or any OpenAI-compatible server) | about 33 MB |
+| Good open models without a GPU or local server | `hf` profile | `pip install -e ".[local]"` | nothing: models run on Hugging Face, billed to your `HF_TOKEN` (free monthly credits) | about 33 MB |
 | Better tables and scanned pages, still local | `quality` profile | `pip install -e ".[quality]"` + tesseract | Ollama | about 500 MB (includes CPU torch) |
 | Serve a team over HTTP | `server` (Docker) | `docker compose up -d` | Qdrant, Redis (compose starts both), an LLM | Docker image |
 | Run on Kubernetes | Helm chart | `helm install … --set config.qdrantUrl=…` | your Qdrant, Redis, an LLM | Docker image |
@@ -38,6 +39,31 @@ on scanned pages, or look at charts; use `quality` for those. Qdrant local mode 
 at a time. To use other models, override single settings, for example
 `LLM_CONFIG__MODEL=qwen2.5:7b` or `VECTOR_STORE_CONFIG__EMBEDDING_MODEL=mxbai-embed-large`
 with `VECTOR_STORE_CONFIG__EMBEDDING_DIM=1024`.
+
+## Hosted open models: the `hf` profile
+
+Like `local`, but the embeddings and answers come from
+[Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index)
+instead of a model server on your machine. Usage is billed to the account of your
+`HF_TOKEN`; free accounts get a small monthly credit, and you can see usage in your
+Hugging Face billing settings.
+
+```bash
+pip install -e ".[local]"
+export HF_TOKEN=hf_...               # https://huggingface.co/settings/tokens, with the
+                                     # "Make calls to Inference Providers" permission
+export FILING_QA_PROFILE=hf
+filing-qa doctor
+filing-qa ingest tesla_10q.pdf
+filing-qa query "What was operating cash flow?" --show-sources
+```
+
+Defaults: answers from `openai/gpt-oss-120b`, embeddings from `BAAI/bge-small-en-v1.5`
+(384 dimensions). Chart descriptions are off, because each image is one call; turn them on
+with `VISION_CONFIG__ENABLED=true` (model `Qwen/Qwen3-VL-30B-A3B-Instruct`). Any chat
+model served by Inference Providers works with `LLM_CONFIG__MODEL`; the router's list is
+at `https://router.huggingface.co/v1/models`. `HF_TOKEN` is only sent to
+`router.huggingface.co`.
 
 ## Local, better parsing: the `quality` profile
 

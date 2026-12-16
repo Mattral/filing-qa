@@ -7,6 +7,7 @@ secrets management, and all optional features.
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,6 +19,9 @@ class VisionConfig(BaseModel):
     enabled: bool = True
     provider: Literal["openai", "qwen2-vl", "pixtral", "internvl"] = "openai"
     model: str = "gpt-4o"
+    # OpenAI-compatible API root for the `openai` provider, e.g. the Hugging Face router
+    # (https://router.huggingface.co/v1). None means https://api.openai.com/v1.
+    base_url: Optional[str] = None
     fallback_model: Optional[str] = "gpt-4-vision-preview"
     max_tokens: int = 1500
     temperature: float = Field(0.2, ge=0.0, le=2.0)
@@ -26,6 +30,13 @@ class VisionConfig(BaseModel):
     retry_backoff_factor: float = 2.0
     detail_level: Literal["low", "high", "auto"] = "auto"
     model_config = {"frozen": True}
+
+    @field_validator("base_url")
+    @classmethod
+    def _base_url_is_http(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not value.startswith(("http://", "https://")):
+            raise ValueError(f"VISION_CONFIG__BASE_URL must be an http(s) URL, got {value!r}")
+        return value
 
 
 class PDFParsingConfig(BaseModel):
@@ -61,7 +72,9 @@ class VectorStoreConfig(BaseModel):
     qdrant_api_key: Optional[SecretStr] = None
     collection_name: str = "rag_financial"
     embedding_model: str = "text-embedding-3-small"
-    embedding_provider: Literal["openai", "local", "voyage", "cohere"] = "openai"
+    # Keep in sync with build_embedder(). `hf`: Hugging Face Inference Providers
+    # (feature extraction through the HF router, billed to the HF_TOKEN's account).
+    embedding_provider: Literal["openai", "local", "voyage", "cohere", "hf"] = "openai"
     embedding_dim: int = 1536
     # OpenAI-compatible API root for the `openai` embedding provider, e.g. Ollama
     # (http://localhost:11434/v1), llama.cpp or vLLM. None means https://api.openai.com/v1.
@@ -236,9 +249,14 @@ class LoggingConfig(BaseModel):
 #   quality - pip install 'filing-qa[quality]' (~500 MB): unstructured hi_res (tables, OCR;
 #             needs tesseract), local sentence-transformers embeddings, cross-encoder
 #             reranker, Qdrant local mode, LLM from a local OpenAI-compatible server.
+#   hf      - pip install 'filing-qa[local]' (~33 MB): like `local`, but the models run on
+#             Hugging Face Inference Providers, billed to the account of HF_TOKEN (free
+#             accounts get monthly credits). No local model server or GPU needed.
 #   server  - the Docker image / docker compose defaults: Qdrant server, Redis, hi_res,
 #             cross-encoder. Same as no profile.
 _OLLAMA = "http://localhost:11434/v1"
+# Hugging Face Inference Providers: OpenAI-compatible chat (text and images).
+HF_ROUTER = "https://router.huggingface.co/v1"
 PROFILE_PRESETS: Dict[str, Dict[str, Dict[str, Any]]] = {
     "local": {
         "pdf_parsing_config": {"primary_parser": "pypdf"},
@@ -284,8 +302,43 @@ PROFILE_PRESETS: Dict[str, Dict[str, Dict[str, Any]]] = {
         "cache_config": {"backend": "memory"},
         "vision_config": {"enabled": False},
     },
+    "hf": {
+        "pdf_parsing_config": {"primary_parser": "pypdf"},
+        "vector_store_config": {
+            "provider": "qdrant",
+            "qdrant_path": "./data/qdrant",
+            "embedding_provider": "hf",
+            "embedding_model": "BAAI/bge-small-en-v1.5",
+            "embedding_dim": 384,
+        },
+        "llm_config": {
+            "provider": "openai",
+            "base_url": HF_ROUTER,
+            "model": "openai/gpt-oss-120b",
+            "complex_query_model": "openai/gpt-oss-120b",
+            "fallback_model": None,
+            "enable_model_routing": False,
+        },
+        "retriever_config": {"enable_reranker": False},
+        "reranker_config": {"provider": "none"},
+        "cache_config": {"backend": "memory"},
+        # Off by default: one call per image. VISION_CONFIG__ENABLED=true turns it on with
+        # this model.
+        "vision_config": {
+            "enabled": False,
+            "provider": "openai",
+            "base_url": HF_ROUTER,
+            "model": "Qwen/Qwen3-VL-30B-A3B-Instruct",
+            "fallback_model": None,
+        },
+    },
     "server": {},
 }
+
+
+def is_hf_router(base_url: Optional[str]) -> bool:
+    """True for a URL on the Hugging Face Inference Providers router."""
+    return bool(base_url) and urlparse(base_url).hostname == "router.huggingface.co"
 
 
 class Config(BaseSettings):
@@ -320,7 +373,7 @@ class Config(BaseSettings):
         return merged
 
     # Settings preset; see PROFILE_PRESETS above.
-    profile: Optional[Literal["local", "quality", "server"]] = Field(
+    profile: Optional[Literal["local", "quality", "hf", "server"]] = Field(
         None, alias="FILING_QA_PROFILE"
     )
 
@@ -328,6 +381,9 @@ class Config(BaseSettings):
     openai_api_key: Optional[SecretStr] = Field(None, alias="OPENAI_API_KEY")
     anthropic_api_key: Optional[SecretStr] = Field(None, alias="ANTHROPIC_API_KEY")
     google_api_key: Optional[SecretStr] = Field(None, alias="GOOGLE_API_KEY")
+    # Hugging Face Inference Providers (the `hf` profile and embedding provider). Usage is
+    # billed to this token's account.
+    hf_token: Optional[SecretStr] = Field(None, alias="HF_TOKEN")
     cohere_api_key: Optional[SecretStr] = Field(None, alias="COHERE_API_KEY")
     activeloop_token: Optional[SecretStr] = Field(None, alias="ACTIVELOOP_TOKEN")
     voyage_api_key: Optional[SecretStr] = Field(None, alias="VOYAGE_API_KEY")
@@ -410,14 +466,31 @@ class Config(BaseSettings):
     def openai_auth_headers(self, base_url: Optional[str]) -> Dict[str, str]:
         """Authorization header for an OpenAI-compatible endpoint.
 
-        api.openai.com requires OPENAI_API_KEY. A configured base URL (Ollama,
-        llama.cpp, vLLM, a gateway) may not need a key: send one only if set.
+        api.openai.com requires OPENAI_API_KEY and the Hugging Face router requires
+        HF_TOKEN. Another base URL (Ollama, llama.cpp, vLLM, a gateway) may not need a
+        key: send OPENAI_API_KEY only if set.
         """
+        if is_hf_router(base_url):
+            return {"Authorization": f"Bearer {self.get_hf_token()}"}
         if base_url is None or "api.openai.com" in base_url:
             return {"Authorization": f"Bearer {self.get_openai_key()}"}
         if self.openai_api_key:
             return {"Authorization": f"Bearer {self.openai_api_key.get_secret_value()}"}
         return {}
+
+    def get_hf_token(self) -> str:
+        """HF_TOKEN for Hugging Face Inference Providers."""
+        from filing_qa.utils.exceptions import ConfigurationError
+
+        token = self.hf_token.get_secret_value().strip() if self.hf_token else ""
+        if not token:
+            raise ConfigurationError(
+                "HF_TOKEN not set: required for Hugging Face Inference Providers "
+                "(https://huggingface.co/settings/tokens, with the 'Make calls to Inference "
+                "Providers' permission)",
+                config_key="HF_TOKEN",
+            )
+        return token
 
     def get_google_key(self) -> str:
         """GOOGLE_API_KEY from .env or the process environment (Gemini text + vision)."""

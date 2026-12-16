@@ -25,7 +25,7 @@ import httpx
 import structlog
 
 from filing_qa.components.base import BaseVisionDescriber, DocumentElement
-from filing_qa.config import get_config
+from filing_qa.config import get_config, is_hf_router
 from filing_qa.utils.cost_tracker import get_cost_tracker
 from filing_qa.utils.telemetry import async_trace_span
 
@@ -56,6 +56,11 @@ class OpenAIVisionDescriber(BaseVisionDescriber):
     def __init__(self) -> None:
         self._cfg = get_config().vision_config
         self._cost_tracker = get_cost_tracker()
+        base = (self._cfg.base_url or "https://api.openai.com/v1").rstrip("/")
+        self._chat_url = f"{base}/chat/completions"
+        if is_hf_router(self._cfg.base_url):
+            # describe() logs and skips failed images, so check the token up front.
+            get_config().get_hf_token()
 
     @property
     def name(self) -> str:
@@ -69,8 +74,7 @@ class OpenAIVisionDescriber(BaseVisionDescriber):
     ) -> Optional[DocumentElement]:
         async with async_trace_span("vision_describe", {"model": self._cfg.model}):
             try:
-                cfg = get_config()
-                api_key = cfg.get_openai_key()
+                headers = get_config().openai_auth_headers(self._cfg.base_url)
                 image_b64 = await asyncio.to_thread(_encode_image, image_path)
                 payload = {
                     "model": self._cfg.model,
@@ -95,11 +99,7 @@ class OpenAIVisionDescriber(BaseVisionDescriber):
                 for attempt in range(self._cfg.retry_max_attempts):
                     try:
                         async with httpx.AsyncClient(timeout=self._cfg.timeout_seconds) as client:
-                            resp = await client.post(
-                                "https://api.openai.com/v1/chat/completions",
-                                headers={"Authorization": f"Bearer {api_key}"},
-                                json=payload,
-                            )
+                            resp = await client.post(self._chat_url, headers=headers, json=payload)
                             resp.raise_for_status()
                             data = resp.json()
                         break

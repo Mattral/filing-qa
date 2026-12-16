@@ -2,19 +2,21 @@
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENAI_API_KEY` | — | **Required** |
+| `OPENAI_API_KEY` | — | **Required** for OpenAI models; optional with a non-OpenAI `LLM_CONFIG__BASE_URL` |
+| `HF_TOKEN` | — | Hugging Face token for Inference Providers (the `hf` profile, `hf` embedding provider, or a base URL on `router.huggingface.co`). Usage is billed to its account. Sent only to `router.huggingface.co` |
 | `ENVIRONMENT` | `development` | `development\|staging\|production` |
-| `FILING_QA_PROFILE` | — | Settings preset: `local` (install `filing-qa[local]`, ~33 MB: pypdf parser, Qdrant local mode, embeddings and LLM from Ollama at `http://localhost:11434/v1`, no reranker, no Redis, no vision, no API key), `quality` (install `filing-qa[quality]`, ~500 MB: hi_res parsing with tesseract, local embeddings, cross-encoder, Qdrant local mode, Ollama LLM, no vision), `server` (the Docker image defaults). Any setting below overrides its preset value |
+| `FILING_QA_PROFILE` | — | Settings preset: `local` (install `filing-qa[local]`, ~33 MB: pypdf parser, Qdrant local mode, embeddings and LLM from Ollama at `http://localhost:11434/v1`, no reranker, no Redis, no vision, no API key), `quality` (install `filing-qa[quality]`, ~500 MB: hi_res parsing with tesseract, local embeddings, cross-encoder, Qdrant local mode, Ollama LLM, no vision), `hf` (install `filing-qa[local]`: like `local`, but embeddings and LLM from Hugging Face Inference Providers with `HF_TOKEN`; vision off), `server` (the Docker image defaults). Any setting below overrides its preset value |
 | `LLM_CONFIG__PROVIDER` | `openai` | `openai`\|`gemini`\|`anthropic`\|`local_vllm` — pick any text generation backend |
 | `LLM_CONFIG__MODEL` | `gpt-4o-mini` | Default generation model |
 | `LOCAL_VLLM_GENERATOR_BASE_URL` | `http://localhost:8090/v1` | Used only when `LLM_CONFIG__PROVIDER=local_vllm` |
-| `VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER` | `openai` | `openai`\|`local`\|`voyage`\|`cohere` — `local` requires no API key |
+| `VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER` | `openai` | `openai`\|`local`\|`voyage`\|`cohere`\|`hf` — `local` requires no API key; `hf` uses Hugging Face Inference Providers (feature extraction) with `HF_TOKEN` |
 | `LLM_CONFIG__COMPLEX_QUERY_MODEL` | `gpt-4o` | Numerical/complex queries |
 | `VISION_CONFIG__PROVIDER` | `openai` | `openai\|qwen2-vl\|pixtral` |
 | `VECTOR_STORE_CONFIG__PROVIDER` | `qdrant` | `qdrant\|pgvector\|deeplake\|memory` |
 | `VECTOR_STORE_CONFIG__QDRANT_URL` | `http://localhost:6333` | Qdrant server URL; must be http(s). Helm requires `config.qdrantUrl` (the chart does not deploy Qdrant) |
 | `VECTOR_STORE_CONFIG__QDRANT_PATH` | — | Qdrant local mode: store data in this folder with no Qdrant server. One process only (the folder is locked); use the server for several processes or replicas. When set, `QDRANT_URL` is not used |
 | `VECTOR_STORE_CONFIG__QDRANT_API_KEY` | — | Qdrant API key, if the server requires one |
+| `VISION_CONFIG__BASE_URL` | — | `openai` vision provider only: OpenAI-compatible API root, e.g. `https://router.huggingface.co/v1`. Default `https://api.openai.com/v1` |
 | `VISION_CONFIG__ENABLED` | `true` | Describe charts and images found in PDFs with the vision model. `false` makes no vision calls |
 | `PDF_PARSING_CONFIG__PRIMARY_PARSER` | `unstructured` | `unstructured` (layout model + OCR, reads tables; needs the `parsing` extra and `tesseract`) \| `pypdf` (text layer only, no extra dependencies; fast, page-accurate, no table structure or OCR) \| `docling` \| `marker` |
 | `PDF_PARSING_CONFIG__UNSTRUCTURED_STRATEGY` | `hi_res` | `hi_res` (layout model + OCR, needed for tables) \| `fast` (text layer only) \| `auto` |
