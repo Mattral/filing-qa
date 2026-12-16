@@ -239,8 +239,24 @@ def test_credit_errors_are_explained():
     assert "credits" in message
 
 
-def test_app_builds():
+def test_app_builds(monkeypatch):
     gradio = pytest.importorskip("gradio")
+    import gradio.oauth
+
+    # Outside a Space, Gradio mocks sign-in with the machine's own HF login (whoami()).
+    # Tests have no login and must not call the Hub, so give it a fixed local profile.
+    monkeypatch.setattr(
+        gradio.oauth,
+        "_get_mocked_oauth_info",
+        lambda: {
+            "access_token": "mock",
+            "token_type": "bearer",
+            "expires_in": 3600,
+            "scope": "openid profile",
+            "expires_at": 4102444800,
+            "userinfo": {"name": "Test", "preferred_username": "test", "picture": ""},
+        },
+    )
     import app
 
     assert isinstance(app.demo, gradio.Blocks)
