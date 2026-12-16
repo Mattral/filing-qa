@@ -16,6 +16,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from filing_qa.api.middleware.auth import resolve_tenant
+
 router = APIRouter()
 logger = structlog.get_logger(__name__)
 
@@ -53,7 +55,7 @@ async def submit_feedback(request: Request, body: FeedbackRequest):
     import uuid
 
     feedback_id = str(uuid.uuid4())[:8]
-    tenant_id = body.tenant_id or getattr(request.state, "tenant_id", "default")
+    tenant_id = resolve_tenant(request, body.tenant_id)
 
     record = {
         "feedback_id": feedback_id,
@@ -95,7 +97,7 @@ async def submit_feedback(request: Request, body: FeedbackRequest):
 @router.get("/feedback/summary", summary="Get feedback summary for a tenant")
 async def feedback_summary(request: Request, limit: int = 100):
     """Return recent feedback records for monitoring dashboards."""
-    tenant_id = getattr(request.state, "tenant_id", "default")
+    tenant_id = resolve_tenant(request)
     records = []
     try:
         if _FEEDBACK_PATH.exists():

@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from filing_qa.api.errors import error_body, error_response
+from filing_qa.api.middleware.auth import resolve_tenant
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
@@ -40,7 +41,7 @@ async def query_documents(request: Request, body: QueryRequest):
     if pipeline is None:
         return JSONResponse(status_code=503, content={"error": "Pipeline not ready"})
 
-    effective_tenant = body.tenant_id or getattr(request.state, "tenant_id", "default")
+    effective_tenant = resolve_tenant(request, body.tenant_id)
 
     try:
         result = await pipeline.query(
@@ -81,7 +82,7 @@ async def retrieve_chunks(request: Request, body: QueryRequest):
     if pipeline is None:
         return JSONResponse(status_code=503, content={"error": "Pipeline not ready"})
 
-    effective_tenant = body.tenant_id or getattr(request.state, "tenant_id", "default")
+    effective_tenant = resolve_tenant(request, body.tenant_id)
 
     try:
         result = await pipeline.retrieve(
@@ -123,7 +124,7 @@ async def query_documents_stream(request: Request, body: QueryRequest):
     if pipeline is None:
         return JSONResponse(status_code=503, content={"error": "Pipeline not ready"})
 
-    effective_tenant = body.tenant_id or getattr(request.state, "tenant_id", "default")
+    effective_tenant = resolve_tenant(request, body.tenant_id)
 
     async def events() -> AsyncIterator[str]:
         try:
