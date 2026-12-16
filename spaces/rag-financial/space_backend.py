@@ -41,10 +41,14 @@ for _key, _value in _SPACE_DEFAULTS.items():
 MAX_FILE_MB = 25
 MAX_PAGES = 80
 TOP_K = 5
-# Visitor-key providers. Models come from the package's config defaults unless a Space
-# variable (SPACE_OPENAI_MODEL, SPACE_GEMINI_MODEL) names one.
-KEY_PROVIDERS = ("openai", "gemini")
+# Visitor-key providers and their default models. A Space variable (SPACE_OPENAI_MODEL,
+# SPACE_GEMINI_MODEL) overrides a default, and the visitor can name another model. OpenAI
+# uses the package's config default. Gemini uses Google's alias for its current Flash model:
+# fixed Gemini model ids are retired within months (gemini-2.5-flash already returns 404).
+KEY_PROVIDERS = {"openai": "OpenAI", "gemini": "Gemini"}
+KEY_MODEL_DEFAULTS = {"openai": None, "gemini": "gemini-flash-latest"}
 MAX_KEY_CHARS = 300
+_MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$")
 
 logger = logging.getLogger(__name__)
 
@@ -253,7 +257,17 @@ def best_quotes(question: str, sources: List[Source], limit: int = 2) -> List[Qu
     return quotes
 
 
-def key_generator(provider: str, api_key: str):
+def key_model(provider: str, requested: str = "") -> Optional[str]:
+    """The model for a visitor key: theirs if given, else the Space's default for provider."""
+    requested = (requested or "").strip()
+    if requested:
+        if not _MODEL_NAME.match(requested):
+            raise VisitorError("That model name does not look right, e.g. gemini-flash-latest.")
+        return requested
+    return os.environ.get(f"SPACE_{provider.upper()}_MODEL") or KEY_MODEL_DEFAULTS.get(provider)
+
+
+def key_generator(provider: str, api_key: str, model: str = ""):
     """A generator that bills this visitor's own key, for one question."""
     from filing_qa.components.generator import GeminiGenerator, OpenAIGenerator
     from filing_qa.config import LLMConfig
@@ -264,7 +278,7 @@ def key_generator(provider: str, api_key: str):
     provider = (provider or "").strip().lower()
     if provider not in KEY_PROVIDERS:
         raise VisitorError("Choose OpenAI or Gemini for your API key.")
-    model = os.environ.get(f"SPACE_{provider.upper()}_MODEL")
+    model = key_model(provider, model)
     # Fresh settings, not the Space's own: the default endpoint of each provider, one model,
     # no fallback model (each retry would be billed to the visitor).
     cfg = LLMConfig(
@@ -307,6 +321,7 @@ async def ask(
     token: Optional[str],
     provider: str = "",
     api_key: str = "",
+    model: str = "",
 ) -> Answer:
     """A cited answer billed to the visitor's key or sign-in; otherwise what search found.
 
@@ -322,7 +337,8 @@ async def ask(
     tenant = tenant_for_session(session_hash)
     pipeline = await get_pipeline()
 
-    generator = key_generator(provider, api_key) if (api_key or "").strip() else None
+    generator = key_generator(provider, api_key, model) if (api_key or "").strip() else None
+    label = KEY_PROVIDERS.get((provider or "").strip().lower(), "") if generator else "Hugging Face"
     if generator is None and not token:
         return await _without_answer(pipeline, question, tenant)
 
@@ -331,7 +347,7 @@ async def ask(
             result = await pipeline.query(
                 question, tenant_id=tenant, top_k=TOP_K, generator=generator
             )
-            billed_to = f"your {'OpenAI' if provider.lower() == 'openai' else 'Gemini'} key"
+            billed_to = f"your {label} key"
         else:
             with use_hf_token(token):
                 result = await pipeline.query(question, tenant_id=tenant, top_k=TOP_K)
@@ -339,9 +355,12 @@ async def ask(
     except VisitorError:
         raise
     except Exception as exc:
-        # Only the type is logged: messages of some HTTP errors carry request details.
-        logger.warning("answer_failed: %s", type(exc).__name__)
-        return await _without_answer(pipeline, question, tenant, notice=model_failure(exc))
+        # Only the type and status are logged: some HTTP error messages carry request details.
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.warning("answer_failed: %s %s %s", label, type(exc).__name__, status or "")
+        used_model = getattr(generator, "name", "").split("/", 1)[-1] if generator else ""
+        notice = model_failure(exc, label, used_model)
+        return await _without_answer(pipeline, question, tenant, notice=notice)
 
     if result.get("status") != "success":
         raise VisitorError(result.get("error") or "The question could not be answered.")
@@ -401,8 +420,20 @@ def _trace(result: Dict[str, Any], question: str) -> Trace:
     )
 
 
-def model_failure(exc: Exception) -> str:
+def _provider_status(response: Any) -> str:
+    """Google's or OpenAI's short error status (e.g. INVALID_ARGUMENT), if well-formed."""
+    try:
+        error = response.json().get("error") or {}
+    except Exception:
+        return ""
+    status = str(error.get("status") or error.get("code") or "")
+    return status if re.fullmatch(r"[A-Za-z_]{1,40}", status) else ""
+
+
+def model_failure(exc: Exception, provider: str = "", model: str = "") -> str:
     """Why there is no written answer, for the visitor; never internal exception text."""
+    import httpx
+
     from filing_qa.utils.exceptions import RAGError
 
     if isinstance(exc, RAGError) and exc.code in (
@@ -411,6 +442,18 @@ def model_failure(exc: Exception) -> str:
         "AUTHORIZATION_ERROR",
     ):
         return exc.message  # written for users: credits, key, permission
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        who = provider or "The model service"
+        if code == 404 and model:
+            return (
+                f"{who} has no model named {model} for this key (HTTP 404). Enter a current "
+                "model name under the API key."
+            )
+        status = _provider_status(exc.response)
+        return f"{who} returned an error (HTTP {code}{', ' + status if status else ''})."
+    if isinstance(exc, httpx.TransportError):
+        return f"{provider or 'The model service'} could not be reached. Try again in a minute."
     return "The model service did not respond as expected, so there is no written answer."
 
 

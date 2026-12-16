@@ -116,6 +116,17 @@ def _token(oauth_token: Optional[gr.OAuthToken]) -> Optional[str]:
     return oauth_token.token if oauth_token is not None else None
 
 
+def _model_hint(provider: str) -> str:
+    from filing_qa.config import LLMConfig
+
+    default = backend.key_model(provider) or LLMConfig().model
+    return f"Default: {default}"
+
+
+def _model_hint_update(provider: str):
+    return gr.update(placeholder=_model_hint(provider))
+
+
 def show_signin(profile: Optional[gr.OAuthProfile]) -> str:
     return render.signin_banner(profile.username if profile is not None else None)
 
@@ -145,12 +156,13 @@ async def ask(
     question: str,
     provider: str,
     api_key: str,
+    model: str,
     request: gr.Request,
     oauth_token: Optional[gr.OAuthToken],
 ) -> str:
     try:
         result = await backend.ask(
-            question, request.session_hash, _token(oauth_token), provider, api_key
+            question, request.session_hash, _token(oauth_token), provider, api_key, model
         )
     except Exception as exc:
         return render.error(backend.friendly_error(exc))
@@ -204,6 +216,12 @@ def create_demo() -> gr.Blocks:
                             info="Billed to your key. Used only for your questions in this tab; "
                             "never stored or logged.",
                         )
+                        model = gr.Textbox(
+                            label="Model (optional)",
+                            placeholder=_model_hint("openai"),
+                            max_lines=1,
+                        )
+                        provider.change(_model_hint_update, inputs=provider, outputs=model)
                     ask_btn = gr.Button("Ask", variant="primary")
                 gr.Examples(EXAMPLE_QUESTIONS, inputs=question, label="Examples")
 
@@ -226,7 +244,7 @@ def create_demo() -> gr.Blocks:
         demo.load(show_signin, inputs=None, outputs=banner)
         add_btn.click(add_filing, inputs=[pdf, charts], outputs=status)
         sample_btn.click(use_sample, inputs=None, outputs=status)
-        ask_inputs = [question, provider, api_key]
+        ask_inputs = [question, provider, api_key, model]
         ask_btn.click(ask, inputs=ask_inputs, outputs=output)
         question.submit(ask, inputs=ask_inputs, outputs=output)
     return demo

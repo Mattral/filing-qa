@@ -46,7 +46,9 @@ cost nothing.
   [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index),
   billed to your Hugging Face account.
 - **Your own API key** (under the question): answers from OpenAI or Gemini, billed to that key.
-  It takes precedence over the sign-in. Chart descriptions still need the sign-in.
+  It takes precedence over the sign-in. Chart descriptions still need the sign-in. The default
+  models are the package's OpenAI default and `gemini-flash-latest` (Google's name for its
+  current Flash model); you can enter another model name.
 
 ## What it does
 
