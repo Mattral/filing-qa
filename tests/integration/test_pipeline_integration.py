@@ -132,10 +132,12 @@ async def test_guardrail_blocks_injection(mock_embedder):
 
 @pytest.mark.asyncio
 async def test_pii_redaction_applied(mock_parser, mock_embedder, monkeypatch):
-    # conftest.py sets SECURITY_CONFIG__ENABLE_PII_REDACTION=false session-wide
-    # for test speed; this test specifically verifies redaction, so opt back in.
+    # Redaction is opt-in. CI has no Presidio, so inject a redactor on its regex
+    # fallback; this checks that ingest applies the redactor when the flag is on.
     monkeypatch.setenv("SECURITY_CONFIG__ENABLE_PII_REDACTION", "true")
     from unittest.mock import AsyncMock
+
+    from filing_qa.components.guardrails import PIIRedactor
 
     mock_parser.parse_batch = AsyncMock(
         return_value=[
@@ -163,12 +165,12 @@ async def test_pii_redaction_applied(mock_parser, mock_embedder, monkeypatch):
         parser=mock_parser,
         embedder=mock_embedder,
         vector_store=vector_store,
+        pii_redactor=PIIRedactor(),
     )
     await pipeline.ingest(["report.pdf"], tenant_id="test", process_vision=False)
 
-    # PII should be redacted from embedded text
-    if captured_texts:
-        assert "123-45-6789" not in captured_texts[0]
+    assert captured_texts
+    assert "123-45-6789" not in captured_texts[0]
 
 
 @pytest.mark.asyncio
