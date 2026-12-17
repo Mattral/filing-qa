@@ -3,4 +3,4 @@
 # archive of a commit on main. Not git+https: the Space builder clones with Git LFS, and this
 # folder's .gitattributes marks PDFs as LFS files, which breaks the checkout.
 --extra-index-url https://download.pytorch.org/whl/cpu
-filing-qa[local,local-models] @ https://github.com/Mattral/filing-qa/archive/3271ee8fd01ee75dd899cf8cc33d3106fbfbc3e6.tar.gz
+filing-qa[local,local-models] @ https://github.com/Mattral/filing-qa/archive/44091824d37494b0b57fe1dda2437e6b174196c6.tar.gz
