@@ -40,13 +40,14 @@ and pages it is based on. This Space runs the open-source
 
 You do, with your own account; the Space has no key or token of its own, so it never pays
 for, or falls back to, anyone else's account. Search and indexing run inside the Space and
-cost nothing.
+cost nothing; reading charts and tables uses your own key.
 
 - **Sign in with Hugging Face:** answers run on
   [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index),
   billed to your Hugging Face account.
-- **Your own API key** (under the question): answers from OpenAI or Gemini, billed to that key.
-  It takes precedence over the sign-in. The default
+- **Your own API key** (above the two steps): answers, and charts and tables if you tick that
+  option, from OpenAI or Gemini, billed to that key. It takes precedence over the sign-in for
+  answers. The default
   models are the package's OpenAI default and `gemini-flash-latest` (Google's name for its
   current Flash model); you can enter another model name.
 
@@ -61,8 +62,10 @@ cost nothing.
 - **Number check:** numbers in the answer that do not appear in the passages are flagged.
   This does not catch a real number used for the wrong thing, and correct derived figures
   are flagged too.
-- **Charts:** not read. Only the PDF's text layer is searched, so figures that appear only
-  in a chart are not found.
+- **Charts and tables (optional, your own key):** pages with many drawn lines and shapes
+  (charts, diagrams, ruled tables) are rendered as images and described by the vision model,
+  one call per page, at most 20 per upload. The descriptions are searched like the text and
+  cited by page. Photos are not sent. How well charts are read has not been measured.
 
 A research prototype: check answers against the filing before relying on them.
 

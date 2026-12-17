@@ -668,6 +668,137 @@ async def test_the_buttons_handlers_run(app_module, pipeline):
     request = type("Request", (), {"session_hash": "s-buttons"})()
     sample = await app_module.use_sample(request, None)
     assert "example_corp_quarterly_report.pdf" in sample and "fq-status-ok" in sample
-    uploaded = await app_module.add_filing(str(SAMPLE), request, None)
+    uploaded = await app_module.add_filing(str(SAMPLE), False, "openai", "", "", request, None)
     assert "fq-status-ok" in uploaded
-    assert "Choose a PDF" in await app_module.add_filing(None, request, None)
+    assert "Choose a PDF" in await app_module.add_filing(
+        None, False, "openai", "", "", request, None
+    )
+
+
+# ── Charts and tables, read with the visitor's own key ──────────────────────
+
+
+def _drawn_pdf(path: Path) -> Path:
+    """A one-page PDF of 40 filled rectangles: a page the Space treats as a chart."""
+    bars = b"\n".join(b"%d 100 12 %d re f" % (60 + 16 * i, 20 + 9 * i) for i in range(40))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Contents 4 0 R >>",
+        b"<< /Length %d >>\nstream\n" % len(bars) + bars + b"\nendstream",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 5\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref
+    path.write_bytes(bytes(out))
+    return path
+
+
+class FakeVision:
+    name = "fake/vision"
+
+    def __init__(self, error=None, describe=True):
+        self.calls = []
+        self.error = error
+        self.describe_ok = describe
+
+    async def describe(self, image_path, source_document, tenant_id=None):
+        from filing_qa.components.base import DocumentElement
+
+        self.calls.append(source_document)
+        if self.error:
+            raise self.error
+        if not self.describe_ok:
+            return None
+        return DocumentElement(
+            type="graph",
+            text="Bar chart of quarterly deliveries rising to 384,122.",
+            source_document=source_document,
+            content_hash="chart-" + source_document,
+        )
+
+
+@pytest.mark.asyncio
+async def test_reading_charts_needs_the_visitors_key(pipeline, tmp_path):
+    with pytest.raises(backend.VisitorError, match="add your own OpenAI or Gemini key"):
+        await backend.ingest(str(_drawn_pdf(tmp_path / "deck.pdf")), "s1", read_charts=True)
+
+
+@pytest.mark.asyncio
+async def test_chart_pages_are_described_with_the_visitors_key_and_found(
+    pipeline, tmp_path, monkeypatch
+):
+    vision = FakeVision()
+    used = {}
+
+    def fake_key_vision(provider, api_key, model=""):
+        used.update(provider=provider, api_key=api_key)
+        return vision
+
+    monkeypatch.setattr(backend, "key_vision", fake_key_vision)
+    deck = _drawn_pdf(tmp_path / "deck.pdf")
+    outcome = await backend.ingest(str(deck), "s1", "gemini", "AIza-visitor", "", True)
+
+    assert used == {"provider": "gemini", "api_key": "AIza-visitor"}
+    assert vision.calls == ["deck.pdf"]
+    assert (outcome.chart_pages, outcome.charts_described) == (1, 1)
+    assert "charts and tables: 1 of 1 pages described" in render.status(outcome)
+    result = await backend.ask("How many deliveries?", "s1", None)
+    assert any(s.document == "deck.pdf" and s.page == 1 for s in result.sources)
+
+
+@pytest.mark.asyncio
+async def test_failed_chart_pages_are_reported_not_hidden(pipeline, tmp_path, monkeypatch):
+    monkeypatch.setattr(backend, "key_vision", lambda *a: FakeVision(describe=False))
+    deck = _drawn_pdf(tmp_path / "deck.pdf")
+    outcome = await backend.ingest(str(deck), "s1", "gemini", "AIza-visitor", "", True)
+    html = render.status(outcome)
+    assert "0 of 1 pages described" in html and "check the model name" in html
+
+
+@pytest.mark.asyncio
+async def test_a_filing_without_drawn_pages_says_so(pipeline, monkeypatch):
+    vision = FakeVision()
+    monkeypatch.setattr(backend, "key_vision", lambda *a: vision)
+    outcome = await backend.ingest(SAMPLE, "s1", "openai", "sk-visitor", "", True)
+    assert vision.calls == []
+    assert "no pages with charts or tables found" in render.status(outcome)
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_key_while_reading_charts_is_explained(
+    app_module, pipeline, tmp_path, monkeypatch
+):
+    from filing_qa.utils.exceptions import AuthenticationError
+
+    error = AuthenticationError("The Gemini API key was rejected. Check the key and try again.")
+    monkeypatch.setattr(backend, "key_vision", lambda *a: FakeVision(error=error))
+    request = type("Request", (), {"session_hash": "s-key"})()
+    deck = str(_drawn_pdf(tmp_path / "deck.pdf"))
+    html = await app_module.add_filing(deck, True, "gemini", "AIza-bad", "", request, None)
+    assert "Gemini API key was rejected" in html and "AIza-bad" not in html
+
+
+def test_visitor_vision_goes_to_the_keys_own_provider(monkeypatch):
+    from filing_qa.components.vision import OpenAIVisionDescriber
+    from filing_qa.components.vision.gemini_adapter import GeminiVisionDescriber
+
+    # Even if the Space's own vision setting points at the Hugging Face router.
+    monkeypatch.setenv("VISION_CONFIG__BASE_URL", "https://router.huggingface.co/v1")
+    reset_config()
+    try:
+        gemini = backend.key_vision("gemini", "AIza-visitor")
+        assert isinstance(gemini, GeminiVisionDescriber)
+        assert gemini.name == "gemini/gemini-flash-latest"
+        openai = backend.key_vision("openai", "sk-visitor", "gpt-4o-mini")
+        assert isinstance(openai, OpenAIVisionDescriber)
+        assert openai._chat_url == "https://api.openai.com/v1/chat/completions"
+        with pytest.raises(backend.VisitorError):
+            backend.key_vision("anthropic", "sk-visitor")
+    finally:
+        reset_config()

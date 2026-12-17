@@ -165,7 +165,7 @@ jobs:
         run: |
           uv venv /tmp/space-venv
           GRADIO_VERSION=$(sed -n 's/^sdk_version: *//p' README.md)
-          VIRTUAL_ENV=/tmp/space-venv uv pip install "gradio[oauth]==$GRADIO_VERSION" "../..[local]" pytest pytest-asyncio
+          VIRTUAL_ENV=/tmp/space-venv uv pip install "gradio[oauth]==$GRADIO_VERSION" "../..[local,charts]" pytest pytest-asyncio
 
       - name: Run the Space tests
         run: /tmp/space-venv/bin/python -m pytest -v
