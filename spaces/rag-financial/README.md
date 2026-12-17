@@ -42,11 +42,11 @@ You do, with your own account; the Space has no key or token of its own, so it n
 for, or falls back to, anyone else's account. Search and indexing run inside the Space and
 cost nothing.
 
-- **Sign in with Hugging Face:** answers and chart descriptions run on
+- **Sign in with Hugging Face:** answers run on
   [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index),
   billed to your Hugging Face account.
 - **Your own API key** (under the question): answers from OpenAI or Gemini, billed to that key.
-  It takes precedence over the sign-in. Chart descriptions still need the sign-in. The default
+  It takes precedence over the sign-in. The default
   models are the package's OpenAI default and `gemini-flash-latest` (Google's name for its
   current Flash model); you can enter another model name.
 
@@ -61,8 +61,8 @@ cost nothing.
 - **Number check:** numbers in the answer that do not appear in the passages are flagged.
   This does not catch a real number used for the wrong thing, and correct derived figures
   are flagged too.
-- **Charts (optional):** a vision model describes images in the PDF so they can be searched.
-  One call per image, billed to your account.
+- **Charts:** not read. Only the PDF's text layer is searched, so figures that appear only
+  in a chart are not found.
 
 A research prototype: check answers against the filing before relying on them.
 

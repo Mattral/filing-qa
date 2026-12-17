@@ -133,23 +133,20 @@ def show_signin(profile: Optional[gr.OAuthProfile]) -> str:
 
 async def add_filing(
     pdf_path: Optional[str],
-    describe_charts: bool,
     request: gr.Request,
     oauth_token: Optional[gr.OAuthToken],
 ) -> str:
     if not pdf_path:
         return render.status_message("Choose a PDF first, or use the sample report.")
     try:
-        outcome = await backend.ingest(
-            pdf_path, request.session_hash, _token(oauth_token), describe_charts
-        )
+        outcome = await backend.ingest(pdf_path, request.session_hash)
     except Exception as exc:
         return render.error(backend.friendly_error(exc))
     return render.status(outcome)
 
 
 async def use_sample(request: gr.Request, oauth_token: Optional[gr.OAuthToken]) -> str:
-    return await add_filing(SAMPLE_PDF, False, request, oauth_token)
+    return await add_filing(SAMPLE_PDF, request, oauth_token)
 
 
 async def ask(
@@ -186,11 +183,6 @@ def create_demo() -> gr.Blocks:
                 with gr.Group():
                     gr.HTML('<div class="fq-step">1 · Add a filing</div>')
                     pdf = gr.File(label="PDF", file_types=[".pdf"], type="filepath", height=130)
-                    charts = gr.Checkbox(
-                        label="Also describe charts",
-                        info="Needs sign-in. One vision-model call per image.",
-                        value=False,
-                    )
                     with gr.Row():
                         add_btn = gr.Button("Index filing", variant="primary")
                         sample_btn = gr.Button("Use sample report", variant="secondary")
@@ -242,7 +234,7 @@ def create_demo() -> gr.Blocks:
         )
 
         demo.load(show_signin, inputs=None, outputs=banner)
-        add_btn.click(add_filing, inputs=[pdf, charts], outputs=status)
+        add_btn.click(add_filing, inputs=[pdf], outputs=status)
         sample_btn.click(use_sample, inputs=None, outputs=status)
         ask_inputs = [question, provider, api_key, model]
         ask_btn.click(ask, inputs=ask_inputs, outputs=output)

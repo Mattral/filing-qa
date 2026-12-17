@@ -22,7 +22,7 @@ def signin_banner(username: Optional[str]) -> str:
     if username:
         return (
             '<div class="fq-banner fq-banner-ok">'
-            f"Signed in as <b>{escape(username)}</b>. Answers and chart descriptions use your "
+            f"Signed in as <b>{escape(username)}</b>. Answers use your "
             "Hugging Face Inference Providers credits, unless you add your own API key.</div>"
         )
     return (
@@ -46,8 +46,7 @@ def status(outcome: IngestOutcome) -> str:
     if outcome.already_indexed:
         detail = "already indexed in this session"
     else:
-        charts = " · charts described" if outcome.charts_described else ""
-        detail = f"{outcome.pages} pages · {outcome.chunks} passages{charts}"
+        detail = f"{outcome.pages} pages · {outcome.chunks} passages"
     return (
         '<div class="fq-status fq-status-ok">'
         f'<span class="fq-dot"></span><b>{escape(outcome.filename)}</b>'
@@ -212,7 +211,7 @@ def how_it_works() -> str:
     )
     return (
         f'<div class="fq-how">{svg}<p class="fq-muted">Search runs inside this Space, so it '
-        "works without an account. Only the answer and chart descriptions call a model, "
+        "works without an account. Only the answer calls a model, "
         "billed to your own account. The calculator runs only checked arithmetic; "
         "text from documents is never run as code.</p></div>"
     )

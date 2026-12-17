@@ -147,8 +147,8 @@ async def test_one_visitors_document_is_invisible_to_another(pipeline, tmp_path)
     alice_pdf = _pdf(
         tmp_path, "alice_secret.pdf", ["Alice merger codename Bluebird closes in May."]
     )
-    await backend.ingest(alice_pdf, "session-alice", None, describe_charts=False)
-    await backend.ingest(SAMPLE, "session-bob", None, describe_charts=False)
+    await backend.ingest(alice_pdf, "session-alice")
+    await backend.ingest(SAMPLE, "session-bob")
 
     bob = await backend.ask("Bluebird merger codename", "session-bob", None)
     assert all(s.document != "alice_secret.pdf" for s in bob.sources)
@@ -163,7 +163,7 @@ async def test_one_visitors_document_is_invisible_to_another(pipeline, tmp_path)
 
 @pytest.mark.asyncio
 async def test_signed_out_gets_passages_and_no_model_call(pipeline):
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
     result = await backend.ask("operating cash flow", "s1", None)
     assert result.answer is None
     assert result.sources and result.sources[0].page == 2
@@ -172,7 +172,7 @@ async def test_signed_out_gets_passages_and_no_model_call(pipeline):
 
 @pytest.mark.asyncio
 async def test_signed_in_answer_runs_with_the_visitors_token_only(pipeline):
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
     result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN)
     assert result.answer == "Based on example_corp_quarterly_report.pdf."
     assert pipeline.tokens_seen == [VISITOR_TOKEN]
@@ -215,7 +215,7 @@ async def test_visitor_key_answers_with_that_key_only(pipeline, provider_http):
 
     sent, replies = provider_http
     replies.append(httpx.Response(200, json=OPENAI_OK))
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN, "openai", VISITOR_KEY)
 
@@ -241,7 +241,7 @@ async def test_gemini_key_goes_to_google_in_a_header(pipeline, provider_http):
             json={"candidates": [{"content": {"parts": [{"text": "It was $3,308 million."}]}}]},
         )
     )
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     result = await backend.ask("operating cash flow", "s1", None, "gemini", "AIza-visitor")
 
@@ -271,7 +271,7 @@ async def test_malformed_keys_are_refused(pipeline, provider, key, match):
 
 @pytest.mark.asyncio
 async def test_signed_out_gets_the_best_matching_sentence(pipeline):
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
     result = await backend.ask("What was operating cash flow in the third quarter?", "s1", None)
     assert result.answer is None and result.notice is None
     assert result.quotes, "expected a quoted sentence"
@@ -286,7 +286,7 @@ async def test_no_credits_falls_back_to_search_with_a_reason(pipeline):
     from filing_qa.utils.exceptions import QuotaExceededError
 
     pipeline.fail_with = QuotaExceededError("Your credits are used up (HTTP 402).")
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN)
 
@@ -302,7 +302,7 @@ async def test_rejected_key_falls_back_without_echoing_the_key(pipeline, provide
 
     _, replies = provider_http
     replies.append(httpx.Response(401, json={"error": {"code": "invalid_api_key"}}))
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     result = await backend.ask("operating cash flow", "s1", None, "openai", VISITOR_KEY)
 
@@ -314,7 +314,7 @@ async def test_rejected_key_falls_back_without_echoing_the_key(pipeline, provide
 @pytest.mark.asyncio
 async def test_unexpected_model_failure_falls_back_without_internals(pipeline):
     pipeline.fail_with = RuntimeError("/srv/app/secret/path exploded")
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN)
 
@@ -345,12 +345,6 @@ def test_a_weak_second_match_is_not_quoted():
 def test_quotes_need_shared_words():
     source = backend.Source("f.pdf", 1, 1.0, "Revenue grew strongly this year in all regions.")
     assert backend.best_quotes("operating cash flow", [source]) == []
-
-
-@pytest.mark.asyncio
-async def test_chart_descriptions_need_sign_in(pipeline):
-    with pytest.raises(backend.VisitorError, match="Sign in"):
-        await backend.ingest(SAMPLE, "s1", None, describe_charts=True)
 
 
 # ── Limits ───────────────────────────────────────────────────────────────────
@@ -496,7 +490,7 @@ def test_css_uses_only_its_own_color_variables(app_module):
 
 @pytest.mark.asyncio
 async def test_answer_carries_a_trace_from_the_pipeline_result(pipeline):
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
     result = await backend.ask("operating cash flow", "s1", VISITOR_TOKEN)
     t = result.trace
     assert t is not None and t.passages == len(result.sources) > 0
@@ -550,7 +544,7 @@ async def test_no_credits_still_shows_an_answer_and_how_it_was_made(pipeline):
     from filing_qa.utils.exceptions import QuotaExceededError
 
     pipeline.fail_with = QuotaExceededError("Your credits are used up (HTTP 402).")
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     result = await backend.ask(
         "What was operating cash flow in the third quarter?", "s1", VISITOR_TOKEN
@@ -567,7 +561,7 @@ async def test_no_credits_still_shows_an_answer_and_how_it_was_made(pipeline):
 
 @pytest.mark.asyncio
 async def test_signed_out_also_gets_the_quoted_answer_and_trace(pipeline):
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
     result = await backend.ask("What was operating cash flow in the third quarter?", "s1", None)
     html = render.answer(result)
     assert "fq-answer-quoted" in html and "How this answer was made" in html
@@ -597,7 +591,7 @@ async def test_gemini_model_choice(pipeline, provider_http, monkeypatch, env, re
         monkeypatch.delenv("SPACE_GEMINI_MODEL", raising=False)
     sent, replies = provider_http
     replies.append(httpx.Response(200, json=GEMINI_OK))
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     await backend.ask("operating cash flow", "s1", None, "gemini", "AIza-visitor", requested)
 
@@ -617,7 +611,7 @@ async def test_retired_model_is_explained(pipeline, provider_http):
 
     _, replies = provider_http
     replies.append(httpx.Response(404, json={"error": {"code": 404, "status": "NOT_FOUND"}}))
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     result = await backend.ask(
         "operating cash flow", "s1", None, "gemini", "AIza-visitor", "gemini-2.5-flash"
@@ -639,7 +633,7 @@ async def test_other_provider_errors_name_the_status_not_the_body(pipeline, prov
             json={"error": {"status": "INVALID_ARGUMENT", "message": "secret detail AIza-visitor"}},
         )
     )
-    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+    await backend.ingest(SAMPLE, "s1")
 
     result = await backend.ask("operating cash flow", "s1", None, "gemini", "AIza-visitor")
 
@@ -657,3 +651,23 @@ def test_ungrounded_warning_names_the_figures():
         )
     )
     assert "Not found in the passages below: <b>$23,999M</b>" in html
+
+
+@pytest.mark.asyncio
+async def test_indexing_makes_no_model_calls_and_claims_no_charts(pipeline):
+    # The Space reads only the text layer; it must not say charts were described.
+    outcome = await backend.ingest(SAMPLE, "s1")
+    html = render.status(outcome)
+    assert "chart" not in html.lower()
+    assert backend.os.environ["VISION_CONFIG__ENABLED"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_the_buttons_handlers_run(app_module, pipeline):
+    # Call the functions the buttons are wired to, as Gradio does.
+    request = type("Request", (), {"session_hash": "s-buttons"})()
+    sample = await app_module.use_sample(request, None)
+    assert "example_corp_quarterly_report.pdf" in sample and "fq-status-ok" in sample
+    uploaded = await app_module.add_filing(str(SAMPLE), request, None)
+    assert "fq-status-ok" in uploaded
+    assert "Choose a PDF" in await app_module.add_filing(None, request, None)
