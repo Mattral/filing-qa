@@ -17,8 +17,10 @@ class VisionConfig(BaseModel):
     # Describe charts and images found in PDFs with a vision model. Off means no vision
     # calls at all (the `local` and `quality` profiles turn it off: no paid API by default).
     enabled: bool = True
-    provider: Literal["openai", "qwen2-vl", "pixtral", "internvl"] = "openai"
+    provider: Literal["openai", "gemini", "qwen2-vl", "pixtral", "internvl"] = "openai"
     model: str = "gpt-4o"
+    # Gemini vision model, used by the gemini provider when `model` is not a Gemini model.
+    gemini_model: str = "gemini-flash-latest"
     # OpenAI-compatible API root for the `openai` provider, e.g. the Hugging Face router
     # (https://router.huggingface.co/v1). None means https://api.openai.com/v1.
     base_url: Optional[str] = None
@@ -231,6 +233,12 @@ class LLMConfig(BaseModel):
     thinking_budget_tokens: Optional[int] = Field(1024, ge=0)
     timeout_seconds: int = 60
     complex_query_model: str = "gpt-4o"
+    # Gemini models, used by the gemini provider when `model` / `complex_query_model`
+    # name a model of another provider (the defaults above are OpenAI's). Google's
+    # "-latest" aliases follow its current Flash and Pro models; dated ids such as
+    # gemini-2.5-flash are retired over time.
+    gemini_model: str = "gemini-flash-latest"
+    gemini_complex_query_model: str = "gemini-pro-latest"
     enable_model_routing: bool = True
     model_config = {"frozen": True}
 

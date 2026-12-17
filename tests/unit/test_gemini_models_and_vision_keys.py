@@ -1,0 +1,188 @@
+"""Gemini model names come from config, and vision describers accept a caller's own key.
+
+Google retires dated model ids (gemini-2.5-flash stopped working in December 2026), so
+the package must not fall back to model names written in code. All HTTP is mocked.
+"""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from filing_qa.components.generator import GeminiGenerator
+from filing_qa.components.vision import OpenAIVisionDescriber, build_vision_describer
+from filing_qa.components.vision.gemini_adapter import GeminiVisionDescriber
+from filing_qa.config import LLMConfig, VisionConfig, reset_config
+from filing_qa.utils.exceptions import AuthenticationError, QuotaExceededError
+
+VISITOR_GOOGLE_KEY = "AIza-visitor-gemini-key"
+OWNER_GOOGLE_KEY = "AIza-owner-key-must-never-be-sent"
+VISITOR_OPENAI_KEY = "sk-visitor-key-for-this-request-only"
+OWNER_OPENAI_KEY = "sk-owner-key-must-never-be-sent"
+
+GEMINI_OK = {
+    "candidates": [{"content": {"parts": [{"text": "Bar chart: revenue $28.2B in Q2."}]}}],
+    "usageMetadata": {"promptTokenCount": 300, "candidatesTokenCount": 20},
+}
+OPENAI_OK = {
+    "choices": [{"message": {"content": "Bar chart: revenue $28.2B in Q2."}}],
+    "usage": {"prompt_tokens": 300, "completion_tokens": 20},
+}
+
+
+@pytest.fixture
+def owner_keys(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", OWNER_OPENAI_KEY)
+    monkeypatch.setenv("GOOGLE_API_KEY", OWNER_GOOGLE_KEY)
+    reset_config()
+    yield
+    reset_config()
+
+
+@pytest.fixture
+def mock_http(monkeypatch):
+    requests: list[httpx.Request] = []
+    responses: list[httpx.Response] = []
+    real_client = httpx.AsyncClient
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return responses.pop(0)
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *a, **k: real_client(*a, **k, transport=httpx.MockTransport(handler)),
+    )
+    return requests, responses.extend
+
+
+@pytest.fixture
+def chart(tmp_path):
+    path = tmp_path / "chart.png"
+    path.write_bytes(b"\x89PNG fake")
+    return str(path)
+
+
+# ── Generator model names ────────────────────────────────────────────────────
+
+
+def test_gemini_generator_uses_the_configured_gemini_models_by_default():
+    gen = GeminiGenerator(llm_config=LLMConfig(provider="gemini"), api_key=VISITOR_GOOGLE_KEY)
+    assert gen._default_model == "gemini-flash-latest"
+    assert gen._complex_model == "gemini-pro-latest"
+    assert gen.name == "gemini/gemini-flash-latest"
+
+
+def test_gemini_generator_model_fields_can_be_changed():
+    cfg = LLMConfig(
+        provider="gemini",
+        gemini_model="gemini-3.6-flash",
+        gemini_complex_query_model="gemini-3.6-pro",
+    )
+    gen = GeminiGenerator(llm_config=cfg, api_key=VISITOR_GOOGLE_KEY)
+    assert (gen._default_model, gen._complex_model) == ("gemini-3.6-flash", "gemini-3.6-pro")
+
+
+def test_a_gemini_model_in_the_generic_field_still_wins():
+    cfg = LLMConfig(provider="gemini", model="gemini-3.7-flash")
+    assert GeminiGenerator(llm_config=cfg, api_key=VISITOR_GOOGLE_KEY).name.endswith("3.7-flash")
+
+
+def test_gemini_model_env_variables(monkeypatch):
+    monkeypatch.setenv("LLM_CONFIG__GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setenv("VISION_CONFIG__GEMINI_MODEL", "gemini-3.8-flash")
+    reset_config()
+    try:
+        assert GeminiGenerator(api_key=VISITOR_GOOGLE_KEY).name == "gemini/gemini-3.8-flash"
+        assert GeminiVisionDescriber().name == "gemini/gemini-3.8-flash"
+    finally:
+        reset_config()
+
+
+# ── Gemini vision ────────────────────────────────────────────────────────────
+
+
+async def test_gemini_vision_sends_the_visitors_key_to_the_configured_model(
+    owner_keys, mock_http, chart
+):
+    requests, respond_with = mock_http
+    respond_with([httpx.Response(200, json=GEMINI_OK)])
+
+    element = await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "tsla.pdf")
+
+    assert element is not None and "28.2B" in element.text
+    (request,) = requests
+    assert request.url.path.endswith("/models/gemini-flash-latest:generateContent")
+    assert request.headers["x-goog-api-key"] == VISITOR_GOOGLE_KEY
+    assert VISITOR_GOOGLE_KEY not in str(request.url)
+
+
+async def test_gemini_vision_bad_key_is_raised_not_skipped(owner_keys, mock_http, chart):
+    _, respond_with = mock_http
+    body = {"error": {"status": "INVALID_ARGUMENT", "details": [{"reason": "API_KEY_INVALID"}]}}
+    respond_with([httpx.Response(400, json=body)])
+
+    with pytest.raises(AuthenticationError) as info:
+        await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "tsla.pdf")
+    assert VISITOR_GOOGLE_KEY not in str(info.value)
+
+
+async def test_gemini_vision_other_errors_skip_the_image(owner_keys, mock_http, chart):
+    _, respond_with = mock_http
+    respond_with([httpx.Response(500, json={"error": {"status": "INTERNAL"}})])
+
+    assert await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x") is None
+
+
+def test_gemini_vision_rejects_an_empty_key():
+    with pytest.raises(ValueError):
+        GeminiVisionDescriber(api_key="  ")
+
+
+# ── OpenAI vision ────────────────────────────────────────────────────────────
+
+
+async def test_openai_vision_sends_the_visitors_key_to_the_given_api(
+    owner_keys, mock_http, chart, monkeypatch
+):
+    # The deployment's vision goes through the Hugging Face router; a visitor's OpenAI
+    # key must go to OpenAI instead, never to the router.
+    monkeypatch.setenv("VISION_CONFIG__BASE_URL", "https://router.huggingface.co/v1")
+    reset_config()
+    requests, respond_with = mock_http
+    respond_with([httpx.Response(200, json=OPENAI_OK)])
+
+    describer = OpenAIVisionDescriber(
+        vision_config=VisionConfig(model="gpt-4o-mini"), api_key=VISITOR_OPENAI_KEY
+    )
+    element = await describer.describe(chart, "tsla.pdf")
+
+    assert element is not None
+    (request,) = requests
+    assert request.url.host == "api.openai.com"
+    assert request.headers["Authorization"] == f"Bearer {VISITOR_OPENAI_KEY}"
+
+
+async def test_openai_vision_out_of_credit_is_raised(owner_keys, mock_http, chart):
+    _, respond_with = mock_http
+    body = {"error": {"code": "insufficient_quota", "message": "You exceeded your quota."}}
+    respond_with([httpx.Response(429, json=body)])
+
+    describer = OpenAIVisionDescriber(vision_config=VisionConfig(), api_key=VISITOR_OPENAI_KEY)
+    with pytest.raises(QuotaExceededError):
+        await describer.describe(chart, "tsla.pdf")
+
+
+# ── Config values build ──────────────────────────────────────────────────────
+
+
+def test_gemini_is_a_configurable_vision_provider(monkeypatch):
+    monkeypatch.setenv("VISION_CONFIG__PROVIDER", "gemini")
+    reset_config()
+    try:
+        describer = build_vision_describer(use_fallback_chain=False)
+        assert isinstance(describer, GeminiVisionDescriber)
+        assert describer.name == "gemini/gemini-flash-latest"
+    finally:
+        reset_config()
