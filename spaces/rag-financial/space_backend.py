@@ -29,7 +29,7 @@ _SPACE_DEFAULTS = {
     "HF_TOKEN_SOURCE": "request",
     "VECTOR_STORE_CONFIG__PROVIDER": "memory",
     "VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER": "local",
-    "VISION_CONFIG__ENABLED": "true",  # built once; used only when a visitor asks for it
+    "VISION_CONFIG__ENABLED": "false",
     "CACHE_CONFIG__BACKEND": "memory",
     "DOC_REGISTRY_PATH": "/tmp/filing-qa/registry.json",
     "SECURITY_CONFIG__AUDIT_LOG_PATH": "/tmp/filing-qa/audit",
@@ -70,7 +70,6 @@ class IngestOutcome:
     filename: str
     pages: int
     chunks: int
-    charts_described: bool
     already_indexed: bool = False
 
 
@@ -164,33 +163,18 @@ def check_pdf(path: str) -> int:
     return pages
 
 
-async def ingest(
-    path: str, session_hash: str, token: Optional[str], describe_charts: bool
-) -> IngestOutcome:
-    """Index a PDF for this session. Chart descriptions need the visitor's token."""
-    from filing_qa.utils.credentials import use_hf_token
-
+async def ingest(path: str, session_hash: str) -> IngestOutcome:
+    """Index a PDF's text for this session. Makes no model calls."""
     tenant = tenant_for_session(session_hash)
     pages = check_pdf(path)
-    if describe_charts and not token:
-        raise VisitorError("Sign in with Hugging Face to describe charts, or untick that option.")
     pipeline = await get_pipeline()
-
-    async def run() -> Dict[str, Any]:
-        return await pipeline.ingest([path], tenant_id=tenant, process_vision=describe_charts)
-
-    if describe_charts:
-        with use_hf_token(token):
-            result = await run()
-    else:
-        result = await run()
+    result = await pipeline.ingest([path], tenant_id=tenant, process_vision=False)
     if result.get("status") not in (None, "success"):
         raise VisitorError("The document could not be indexed.")
     return IngestOutcome(
         filename=Path(path).name,
         pages=pages,
         chunks=int(result.get("num_chunks") or 0),
-        charts_described=describe_charts,
         already_indexed=bool(result.get("skipped")) and not result.get("num_files"),
     )
 
