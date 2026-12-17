@@ -52,6 +52,8 @@ STRICTLY based on the provided source passages. Follow these rules:
 4. ALWAYS cite your sources with [Source: <document_name>, Page <N>] after each claim.
 5. NEVER extrapolate, estimate, or invent numbers.
 6. Format monetary values consistently (e.g., $42.3M, not 42.3 million).
+7. A figure written with "~" was read from a chart by eye. Call it approximate
+   ("about 0.5 million") and never give it more precision than the passage does.
 """
 
 _NUMERICAL_QUERY_RE = re.compile(

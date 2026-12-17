@@ -38,16 +38,20 @@ from filing_qa.utils.telemetry import async_trace_span
 logger = structlog.get_logger(__name__)
 
 FINANCIAL_CHART_PROMPT = (
-    "You are analyzing a chart or figure from a financial report (e.g. 10-K, earnings release). "
-    "Extract ALL of the following with precision:\n"
-    "1. Chart type (bar, line, pie, table, etc.)\n"
-    "2. Title and subtitle\n"
-    "3. All axis labels and units\n"
-    "4. All data values (exact numbers, percentages, dates)\n"
-    "5. Legend entries\n"
-    "6. Key trends, peaks, troughs\n"
-    "7. Any footnotes or source attributions\n"
-    "Be exhaustive — every number matters for financial accuracy."
+    "You are describing an image from a financial report (a chart, table or figure). "
+    "Describe only what the image itself shows. Never add figures from your own knowledge "
+    "of the company or period, even if you know them.\n"
+    "Give:\n"
+    "1. Type (bar chart, line chart, table, ...), title and subtitle\n"
+    "2. Axis labels, units and legend entries\n"
+    "3. Values, one per line as 'series, period: value':\n"
+    "   - A value printed in the image (data label, table cell): copy it exactly.\n"
+    "   - A value with no label, read from a bar's or line's position against the axis: "
+    "start it with '~' and give it only to the precision the gridlines allow "
+    "(e.g. '~0.5' for a bar reaching the 0.5 gridline, not '0.496').\n"
+    "4. Main trends, highs and lows\n"
+    "5. Footnotes and sources\n"
+    "If several charts share the image, cover each one. Be complete but brief."
 )
 
 

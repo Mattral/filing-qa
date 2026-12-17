@@ -233,3 +233,15 @@ async def test_search_results_say_which_passages_are_chart_descriptions(
 
     kinds = {(c["kind"], c["page"]) for c in found["chunks"]}
     assert ("graph", 1) in kinds and ("text", 2) in kinds
+
+
+def test_chart_prompt_asks_for_what_the_image_shows_only():
+    from filing_qa.components.generator import FINANCIAL_RAG_SYSTEM_PROMPT
+    from filing_qa.components.vision import FINANCIAL_CHART_PROMPT
+
+    # A bar with no data label must not come back as a reported figure the model
+    # remembers (e.g. 0.496M Tesla deliveries read off a bar reaching 0.5).
+    assert "Never add figures from your own knowledge" in FINANCIAL_CHART_PROMPT
+    assert "start it with '~'" in FINANCIAL_CHART_PROMPT
+    assert "exact numbers" not in FINANCIAL_CHART_PROMPT
+    assert 'written with "~" was read from a chart' in FINANCIAL_RAG_SYSTEM_PROMPT
