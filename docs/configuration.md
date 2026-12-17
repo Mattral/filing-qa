@@ -12,7 +12,10 @@
 | `LOCAL_VLLM_GENERATOR_BASE_URL` | `http://localhost:8090/v1` | Used only when `LLM_CONFIG__PROVIDER=local_vllm` |
 | `VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER` | `openai` | `openai`\|`local`\|`voyage`\|`cohere`\|`hf` — `local` requires no API key; `hf` uses Hugging Face Inference Providers (feature extraction) with `HF_TOKEN` |
 | `LLM_CONFIG__COMPLEX_QUERY_MODEL` | `gpt-4o` | Numerical/complex queries |
-| `VISION_CONFIG__PROVIDER` | `openai` | `openai\|qwen2-vl\|pixtral` |
+| `LLM_CONFIG__GEMINI_MODEL` | `gemini-flash-latest` | `gemini` provider: model used when `LLM_CONFIG__MODEL` is not a Gemini model. Google's `-latest` aliases follow its current models; dated ids are retired over time |
+| `LLM_CONFIG__GEMINI_COMPLEX_QUERY_MODEL` | `gemini-pro-latest` | `gemini` provider: complex-query model used when `LLM_CONFIG__COMPLEX_QUERY_MODEL` is not a Gemini model |
+| `VISION_CONFIG__PROVIDER` | `openai` | `openai\|gemini\|qwen2-vl` (`gemini` uses `GOOGLE_API_KEY`) |
+| `VISION_CONFIG__GEMINI_MODEL` | `gemini-flash-latest` | `gemini` vision provider: model used when `VISION_CONFIG__MODEL` is not a Gemini model |
 | `VECTOR_STORE_CONFIG__PROVIDER` | `qdrant` | `qdrant\|pgvector\|deeplake\|memory` |
 | `VECTOR_STORE_CONFIG__QDRANT_URL` | `http://localhost:6333` | Qdrant server URL; must be http(s). Helm requires `config.qdrantUrl` (the chart does not deploy Qdrant) |
 | `VECTOR_STORE_CONFIG__QDRANT_PATH` | — | Qdrant local mode: store data in this folder with no Qdrant server. One process only (the folder is locked); use the server for several processes or replicas. When set, `QDRANT_URL` is not used |

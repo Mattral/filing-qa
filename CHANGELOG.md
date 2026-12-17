@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `OpenAIVisionDescriber(vision_config=..., api_key=...)` and
+  `GeminiVisionDescriber(api_key=...)`: describe charts with a caller's own key, as the
+  generators already allow.
 - Answers with the caller's own API key: `OpenAIGenerator(llm_config=..., api_key=...)` and
   `GeminiGenerator(llm_config=..., api_key=...)`, and `RAGPipeline.query(..., generator=...)` /
   `query_stream(..., generator=...)` to answer one query (including its Program-of-Thought step)
@@ -50,6 +53,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   and a vector store round-trip job.
 
 ### Fixed
+- **Gemini model names no longer hard-coded.** `GeminiGenerator` fell back to
+  `gemini-2.5-flash` / `gemini-2.5-pro` when the configured model was not a Gemini model, and
+  `GeminiVisionDescriber` defaulted to `gemini-2.5-flash`; Google has retired that model, so
+  those calls failed. The models are now settings: `LLM_CONFIG__GEMINI_MODEL`
+  (`gemini-flash-latest`), `LLM_CONFIG__GEMINI_COMPLEX_QUERY_MODEL` (`gemini-pro-latest`) and
+  `VISION_CONFIG__GEMINI_MODEL` (`gemini-flash-latest`). `VISION_CONFIG__PROVIDER=gemini` is now
+  accepted by the settings (the factory already supported it).
+- Vision describers raise key, permission and quota errors instead of logging them and skipping
+  every image. Other per-image failures are still skipped and logged, now without the error text.
 - **Numeric grounding check compared text, not values.** It read "$23,350M" as "23,", so a
   wrong figure such as "$23,999M" passed against "23,350 million dollars", and it flagged page
   numbers in citations such as "[Source: report.pdf, Page 1]". It now compares values across

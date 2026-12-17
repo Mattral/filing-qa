@@ -2,12 +2,12 @@
 
 Providers (all implement BaseGenerator, switch via config — zero code changes):
   openai      -> OpenAIGenerator      (GPT-4o-mini / GPT-4o, default)
-  gemini      -> GeminiGenerator      (Gemini 2.5 Flash / Pro, 5-30x cheaper)
+  gemini      -> GeminiGenerator      (Gemini Flash / Pro)
   anthropic   -> AnthropicGenerator   (Claude 3.5 Sonnet / Haiku)
   local_vllm  -> LocalVLLMGenerator   (any HF model via vLLM, fully private)
 
     LLM_CONFIG__PROVIDER=gemini
-    LLM_CONFIG__MODEL=gemini-2.5-flash
+    LLM_CONFIG__MODEL=gemini-flash-latest
 
 Every provider:
   - Routes simple queries to a cheap model and numerical/analytical queries
@@ -283,14 +283,12 @@ class OpenAIGenerator(BaseGenerator):
 class GeminiGenerator(BaseGenerator):
     """Google Gemini generator — 10-40x cheaper than GPT-4o, generous free tier.
 
-    Set GOOGLE_API_KEY in .env. Model defaults to gemini-2.5-flash (stable GA);
-    set LLM_CONFIG__COMPLEX_QUERY_MODEL=gemini-2.5-pro for harder queries.
+    Set GOOGLE_API_KEY in .env. Models come from LLM_CONFIG__MODEL and
+    LLM_CONFIG__COMPLEX_QUERY_MODEL when they name Gemini models, else from
+    LLM_CONFIG__GEMINI_MODEL and LLM_CONFIG__GEMINI_COMPLEX_QUERY_MODEL.
 
-    Note: gemini-2.0-flash and the gemini-1.5-* family were retired by Google
-    in favor of the 2.5 and 3.x generations. Pricing below reflects 2.5-series
-    rates — verify current pricing at ai.google.dev/gemini-api/docs/pricing
-    before relying on these numbers for budgeting, as Google updates pricing
-    independently of this codebase.
+    The prices below are estimates for cost tracking; models not listed use the
+    cost tracker's default. Check ai.google.dev/gemini-api/docs/pricing.
     """
 
     _PRICING = {
@@ -308,13 +306,13 @@ class GeminiGenerator(BaseGenerator):
         self._cfg = llm_config or get_config().llm_config
         self._api_key = _explicit_key(api_key)
         self._cost_tracker = get_cost_tracker()
-        # If the user hasn't overridden the model away from the OpenAI default,
-        # use a sensible Gemini default instead.
-        self._default_model = self._cfg.model if "gemini" in self._cfg.model else "gemini-2.5-flash"
+        # The generic model fields default to OpenAI models; use the Gemini ones then.
+        cfg = self._cfg
+        self._default_model = cfg.model if "gemini" in cfg.model else cfg.gemini_model
         self._complex_model = (
-            self._cfg.complex_query_model
-            if "gemini" in self._cfg.complex_query_model
-            else "gemini-2.5-pro"
+            cfg.complex_query_model
+            if "gemini" in cfg.complex_query_model
+            else cfg.gemini_complex_query_model
         )
 
     @property

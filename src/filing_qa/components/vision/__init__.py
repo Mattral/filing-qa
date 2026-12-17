@@ -2,7 +2,7 @@
 
 Providers:
   openai      → OpenAIVisionDescriber    (GPT-4o, highest accuracy)
-  gemini      → GeminiVisionDescriber    (Gemini 2.5 Flash, cheapest cloud)
+  gemini      → GeminiVisionDescriber    (Gemini Flash by default)
   qwen2-vl    → Qwen2VLDescriber         (open-source, via Together.ai)
   local_vllm  → LocalVLLMDescriber       (any HF model via vLLM, fully private)
 
@@ -25,8 +25,14 @@ import httpx
 import structlog
 
 from filing_qa.components.base import BaseVisionDescriber, DocumentElement
-from filing_qa.config import get_config, is_hf_router
+from filing_qa.config import VisionConfig, get_config, is_hf_router
 from filing_qa.utils.cost_tracker import get_cost_tracker
+from filing_qa.utils.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
+    QuotaExceededError,
+)
+from filing_qa.utils.provider_errors import raise_for_openai_status
 from filing_qa.utils.telemetry import async_trace_span
 
 logger = structlog.get_logger(__name__)
@@ -51,14 +57,26 @@ def _encode_image(image_path: str) -> str:
 
 
 class OpenAIVisionDescriber(BaseVisionDescriber):
-    """GPT-4o vision — highest accuracy for complex financial documents."""
+    """Vision through an OpenAI-compatible chat API (OpenAI, or the Hugging Face router).
 
-    def __init__(self) -> None:
-        self._cfg = get_config().vision_config
+    ``vision_config`` and ``api_key`` override the configured ones for this instance,
+    e.g. a visitor's own OpenAI key. The key is sent as a Bearer token to
+    ``vision_config.base_url``: pass a config whose base_url belongs to the key's
+    provider. Key, permission and quota errors are raised; other failures skip the
+    image (logged).
+    """
+
+    def __init__(
+        self, vision_config: Optional[VisionConfig] = None, api_key: Optional[str] = None
+    ) -> None:
+        if api_key is not None and not api_key.strip():
+            raise ValueError("api_key is empty; pass None to use the configured key.")
+        self._api_key = api_key.strip() if api_key else None
+        self._cfg = vision_config or get_config().vision_config
         self._cost_tracker = get_cost_tracker()
         base = (self._cfg.base_url or "https://api.openai.com/v1").rstrip("/")
         self._chat_url = f"{base}/chat/completions"
-        if is_hf_router(self._cfg.base_url):
+        if self._api_key is None and is_hf_router(self._cfg.base_url):
             # describe() logs and skips failed images, so check the token up front.
             get_config().check_hf_token()
 
@@ -74,7 +92,11 @@ class OpenAIVisionDescriber(BaseVisionDescriber):
     ) -> Optional[DocumentElement]:
         async with async_trace_span("vision_describe", {"model": self._cfg.model}):
             try:
-                headers = get_config().openai_auth_headers(self._cfg.base_url)
+                headers = (
+                    {"Authorization": f"Bearer {self._api_key}"}
+                    if self._api_key
+                    else get_config().openai_auth_headers(self._cfg.base_url)
+                )
                 image_b64 = await asyncio.to_thread(_encode_image, image_path)
                 payload = {
                     "model": self._cfg.model,
@@ -100,7 +122,7 @@ class OpenAIVisionDescriber(BaseVisionDescriber):
                     try:
                         async with httpx.AsyncClient(timeout=self._cfg.timeout_seconds) as client:
                             resp = await client.post(self._chat_url, headers=headers, json=payload)
-                            resp.raise_for_status()
+                            raise_for_openai_status(resp)
                             data = resp.json()
                         break
                     except httpx.HTTPStatusError as exc:
@@ -129,8 +151,13 @@ class OpenAIVisionDescriber(BaseVisionDescriber):
                     tenant_id=tenant_id,
                     metadata={"vision_model": self._cfg.model, "image_path": image_path},
                 )
+            except (AuthenticationError, AuthorizationError, QuotaExceededError):
+                # Every other image would fail the same way: tell the caller.
+                raise
             except Exception as exc:
-                logger.error("vision_describe_failed", image=image_path, error=str(exc))
+                logger.error(
+                    "vision_describe_failed", image=image_path, error_type=type(exc).__name__
+                )
                 return None
 
     async def describe_batch(

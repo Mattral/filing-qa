@@ -1,10 +1,7 @@
-"""Google Gemini vision adapter (2.5 Flash/Pro) — generous free tier, strong document understanding.
+"""Google Gemini vision adapter for chart and image descriptions.
 
-Guideline §7: 'Google Gemini Flash and Pro — excellent free or cheap alternatives.'
-(Guideline originally named the 2.0 series; 2.0 was retired by Google in favor of
-2.5/3.x — this adapter tracks whichever Gemini generation is currently GA.)
-
-Usage: set VISION_CONFIG__PROVIDER=gemini and GOOGLE_API_KEY in .env
+Usage: set VISION_CONFIG__PROVIDER=gemini and GOOGLE_API_KEY in .env. The model is
+VISION_CONFIG__MODEL when it names a Gemini model, else VISION_CONFIG__GEMINI_MODEL.
 """
 
 from __future__ import annotations
@@ -23,10 +20,16 @@ from filing_qa.components.base import BaseVisionDescriber, DocumentElement
 from filing_qa.components.vision import FINANCIAL_CHART_PROMPT
 from filing_qa.config import get_config
 from filing_qa.utils.cost_tracker import get_cost_tracker
+from filing_qa.utils.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
+    QuotaExceededError,
+)
+from filing_qa.utils.provider_errors import raise_for_gemini_status
 
 logger = structlog.get_logger(__name__)
 
-# Gemini pricing (per 1M tokens, mid-2025 approximate)
+# Estimated USD per 1M tokens, for cost tracking only; unlisted models use a default.
 _GEMINI_PRICING = {
     "gemini-2.5-flash": {"prompt": 0.15, "completion": 0.60},
     "gemini-2.5-pro": {"prompt": 1.25, "completion": 5.00},
@@ -36,24 +39,29 @@ _GEMINI_PRICING = {
 
 
 class GeminiVisionDescriber(BaseVisionDescriber):
-    """Google Gemini vision adapter for financial chart extraction.
+    """Google Gemini vision adapter for financial chart extraction (Google AI Studio API).
 
-    Models supported: gemini-2.5-flash (recommended default), gemini-2.5-pro.
-    Note: gemini-2.0-flash and gemini-1.5-* are retired — do not use.
-    Uses Google AI Studio API (not Vertex) for simpler auth.
+    ``model`` and ``api_key`` override the configured model and GOOGLE_API_KEY for
+    this instance, e.g. a visitor's own key. Key, permission and quota errors are
+    raised; other failures skip the image (logged).
     """
 
     def __init__(
         self,
-        model: str = "gemini-2.5-flash",
+        model: Optional[str] = None,
         max_tokens: int = 1500,
         temperature: float = 0.1,
         timeout: int = 120,
+        api_key: Optional[str] = None,
     ) -> None:
-        self._model = model
+        if api_key is not None and not api_key.strip():
+            raise ValueError("api_key is empty; pass None to use GOOGLE_API_KEY.")
+        cfg = get_config().vision_config
+        self._model = model or (cfg.model if "gemini" in cfg.model else cfg.gemini_model)
         self._max_tokens = max_tokens
         self._temperature = temperature
         self._timeout = timeout
+        self._api_key = api_key.strip() if api_key else None
         self._cost_tracker = get_cost_tracker()
 
     @property
@@ -61,8 +69,8 @@ class GeminiVisionDescriber(BaseVisionDescriber):
         return f"gemini/{self._model}"
 
     def _get_api_key(self) -> str:
-        # Reads GOOGLE_API_KEY from .env (via Config) or the process environment.
-        return get_config().get_google_key()
+        # The caller's key if given, else GOOGLE_API_KEY from .env or the environment.
+        return self._api_key or get_config().get_google_key()
 
     def _encode_image(self, image_path: str) -> str:
         with open(image_path, "rb") as f:
@@ -97,7 +105,7 @@ class GeminiVisionDescriber(BaseVisionDescriber):
 
             async with httpx.AsyncClient(timeout=self._timeout) as client:
                 resp = await client.post(url, json=payload, headers={"x-goog-api-key": api_key})
-                resp.raise_for_status()
+                raise_for_gemini_status(resp)
                 data = resp.json()
 
             description = data["candidates"][0]["content"]["parts"][0]["text"]
@@ -139,8 +147,11 @@ class GeminiVisionDescriber(BaseVisionDescriber):
                 },
             )
 
+        except (AuthenticationError, AuthorizationError, QuotaExceededError):
+            # Every other image would fail the same way: tell the caller.
+            raise
         except Exception as exc:
-            logger.error("gemini_vision_failed", image=image_path, error=str(exc))
+            logger.error("gemini_vision_failed", image=image_path, error_type=type(exc).__name__)
             return None
 
     async def describe_batch(
