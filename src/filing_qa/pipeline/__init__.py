@@ -724,6 +724,8 @@ class RAGPipeline:
                     "page": c.page_number,
                     "chunk_id": c.chunk_id,
                     "score": c.score,
+                    # "text", "table", or "graph" for an image or chart description.
+                    "kind": (c.metadata or {}).get("chunk_type", "text"),
                 }
                 for c in chunks
             ],

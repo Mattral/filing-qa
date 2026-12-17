@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `RAGPipeline.retrieve()` results carry `kind` ("text", "table" or "graph" for an image or chart
+  description), so a caller can label chart descriptions.
 - `VISION_CONFIG__PAGE_IMAGES`: render pages that contain many vector drawings (charts,
   diagrams, ruled tables) and describe them with the vision model, one call per page, up to
   `VISION_CONFIG__MAX_PAGES` (20). Charts drawn as vectors are not embedded images, so image
