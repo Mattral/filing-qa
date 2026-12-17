@@ -6,6 +6,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `VISION_CONFIG__PAGE_IMAGES`: render pages that contain many vector drawings (charts,
+  diagrams, ruled tables) and describe them with the vision model, one call per page, up to
+  `VISION_CONFIG__MAX_PAGES` (20). Charts drawn as vectors are not embedded images, so image
+  extraction missed them. New optional extra `charts` (pypdfium2). Page selection counts
+  drawing paths and was checked on one investor deck only; the quality of the descriptions has
+  not been measured.
+- `RAGPipeline.ingest(..., vision_describer=...)`: use another describer for one call, e.g. one
+  built with a visitor's own key.
 - `OpenAIVisionDescriber(vision_config=..., api_key=...)` and
   `GeminiVisionDescriber(api_key=...)`: describe charts with a caller's own key, as the
   generators already allow.
@@ -53,6 +61,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   and a vector store round-trip job.
 
 ### Fixed
+- Image descriptions were stored under the document name "vision_batch" with no page, so their
+  citations named no real file. They now carry the PDF's file name, and rendered pages their
+  page number.
 - **Gemini model names no longer hard-coded.** `GeminiGenerator` fell back to
   `gemini-2.5-flash` / `gemini-2.5-pro` when the configured model was not a Gemini model, and
   `GeminiVisionDescriber` defaulted to `gemini-2.5-flash`; Google has retired that model, so

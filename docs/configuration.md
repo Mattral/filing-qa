@@ -16,6 +16,9 @@
 | `LLM_CONFIG__GEMINI_COMPLEX_QUERY_MODEL` | `gemini-pro-latest` | `gemini` provider: complex-query model used when `LLM_CONFIG__COMPLEX_QUERY_MODEL` is not a Gemini model |
 | `VISION_CONFIG__PROVIDER` | `openai` | `openai\|gemini\|qwen2-vl` (`gemini` uses `GOOGLE_API_KEY`) |
 | `VISION_CONFIG__GEMINI_MODEL` | `gemini-flash-latest` | `gemini` vision provider: model used when `VISION_CONFIG__MODEL` is not a Gemini model |
+| `VISION_CONFIG__PAGE_IMAGES` | `false` | Also render whole pages that contain many vector drawings (charts drawn as vectors, diagrams, ruled tables) and describe each with the vision model, one call per page. Image extraction misses charts drawn as vectors. Needs `pip install 'filing-qa[charts]'` (pypdfium2); startup fails with a clear error if it is missing |
+| `VISION_CONFIG__PAGE_MIN_DRAWINGS` | `30` | A page is rendered when it has at least this many vector path objects. Pages of text or photos have few |
+| `VISION_CONFIG__MAX_PAGES` | `20` | Most pages rendered per ingest call; when more qualify, the pages with the most drawings are kept |
 | `VECTOR_STORE_CONFIG__PROVIDER` | `qdrant` | `qdrant\|pgvector\|deeplake\|memory` |
 | `VECTOR_STORE_CONFIG__QDRANT_URL` | `http://localhost:6333` | Qdrant server URL; must be http(s). Helm requires `config.qdrantUrl` (the chart does not deploy Qdrant) |
 | `VECTOR_STORE_CONFIG__QDRANT_PATH` | — | Qdrant local mode: store data in this folder with no Qdrant server. One process only (the folder is locked); use the server for several processes or replicas. When set, `QDRANT_URL` is not used |

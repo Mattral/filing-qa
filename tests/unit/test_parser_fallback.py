@@ -188,7 +188,10 @@ async def test_images_are_extracted_next_to_the_pdf_where_vision_looks(
     for name in ("figure-1-1.jpg", "figure-2-1.png", "notes.txt"):
         (pdf_image_dir(str(pdf)) / name).write_bytes(b"x")
     found = await RAGPipeline()._collect_images([str(pdf)])
-    assert [Path(p).name for p in found] == ["figure-1-1.jpg", "figure-2-1.png"]
+    assert [(doc, page, Path(p).name) for doc, page, p in found] == [
+        (pdf.name, None, "figure-1-1.jpg"),
+        (pdf.name, None, "figure-2-1.png"),
+    ]
 
 
 # ── Configured but unavailable: fail at construction ─────────────────────────

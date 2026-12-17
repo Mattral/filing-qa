@@ -21,6 +21,12 @@ class VisionConfig(BaseModel):
     model: str = "gpt-4o"
     # Gemini vision model, used by the gemini provider when `model` is not a Gemini model.
     gemini_model: str = "gemini-flash-latest"
+    # Also render whole pages that contain many vector drawings (charts, diagrams, ruled
+    # tables) and describe them, one vision call per page. Charts drawn as vectors are
+    # not embedded images, so image extraction misses them. Needs the `charts` extra.
+    page_images: bool = False
+    page_min_drawings: int = Field(30, ge=1)
+    max_pages: int = Field(20, ge=0)
     # OpenAI-compatible API root for the `openai` provider, e.g. the Hugging Face router
     # (https://router.huggingface.co/v1). None means https://api.openai.com/v1.
     base_url: Optional[str] = None

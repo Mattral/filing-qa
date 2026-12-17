@@ -63,6 +63,8 @@ docling = ["docling>=2.0", "torch>=2.2", "torchvision>=0.17"]
 # Local embedder and cross-encoder / BGE rerankers
 # torch listed directly so the CPU index below applies to it.
 local-models = ["sentence-transformers>=3.0", "torch>=2.2"]
+# Render pages with drawn charts and tables for the vision model (VISION_CONFIG__PAGE_IMAGES).
+charts = ["pypdfium2>=4.30"]
 cohere = ["cohere>=5.5"]
 # PII redaction with Presidio
 pii = ["presidio-analyzer>=2.2.354", "presidio-anonymizer>=2.2.354"]
