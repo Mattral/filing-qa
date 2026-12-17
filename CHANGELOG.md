@@ -61,6 +61,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   and a vector store round-trip job.
 
 ### Fixed
+- Gemini vision: on thinking models (such as `gemini-flash-latest`) the hidden reasoning and the
+  description shared `maxOutputTokens`, so descriptions could be cut short. Reasoning now gets
+  its own budget (`VISION_CONFIG__THINKING_BUDGET_TOKENS`, 1024), as in `GeminiGenerator`. All
+  text parts are joined (thought parts skipped), a cut-off description is logged and marked
+  `truncated` in its metadata, and an empty one is skipped instead of stored.
 - Image descriptions were stored under the document name "vision_batch" with no page, so their
   citations named no real file. They now carry the PDF's file name, and rendered pages their
   page number.

@@ -6,6 +6,8 @@ the package must not fall back to model names written in code. All HTTP is mocke
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 
@@ -186,3 +188,48 @@ def test_gemini_is_a_configurable_vision_provider(monkeypatch):
         assert describer.name == "gemini/gemini-flash-latest"
     finally:
         reset_config()
+
+
+async def test_gemini_vision_gives_thinking_its_own_budget(owner_keys, mock_http, chart):
+    requests, respond_with = mock_http
+    respond_with([httpx.Response(200, json=GEMINI_OK)])
+
+    await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "tsla.pdf")
+
+    body = json.loads(requests[0].content)["generationConfig"]
+    assert body["thinkingConfig"] == {"thinkingBudget": 1024}
+    assert body["maxOutputTokens"] == 1500 + 1024
+
+
+async def test_gemini_vision_skips_thought_parts_and_flags_truncation(owner_keys, mock_http, chart):
+    _, respond_with = mock_http
+    reply = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"text": "Let me look at the axes first.", "thought": True},
+                        {"text": "Vehicle Deliveries: 4Q-2024 about 0.50 million; "},
+                        {"text": "1Q-2025 about 0.34 million"},
+                    ]
+                },
+                "finishReason": "MAX_TOKENS",
+            }
+        ]
+    }
+    respond_with([httpx.Response(200, json=reply)])
+
+    element = await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "tsla.pdf")
+
+    assert element.text == (
+        "Vehicle Deliveries: 4Q-2024 about 0.50 million; 1Q-2025 about 0.34 million"
+    )
+    assert element.metadata["truncated"] is True
+
+
+async def test_gemini_vision_with_only_thoughts_is_not_a_description(owner_keys, mock_http, chart):
+    _, respond_with = mock_http
+    reply = {"candidates": [{"content": {"parts": [{"text": "Hmm.", "thought": True}]}}]}
+    respond_with([httpx.Response(200, json=reply)])
+
+    assert await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x") is None
