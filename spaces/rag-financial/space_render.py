@@ -7,15 +7,16 @@ passed through html.escape(); no Markdown or HTML from those sources is rendered
 from __future__ import annotations
 
 from html import escape
-from typing import List, Optional
+from typing import List, Optional, Union
 
 from space_backend import Answer, IngestOutcome, Quote, Source, Trace
 
 GITHUB_URL = "https://github.com/Mattral/filing-qa"
 
 
-def _page(source: Source) -> str:
-    return f"p. {source.page}" if source.page else "page unknown"
+def _page(source: Union[Source, Quote]) -> str:
+    page = f"p. {source.page}" if source.page else "page unknown"
+    return f"chart description · {page}" if getattr(source, "kind", "") == "graph" else page
 
 
 def signin_banner(username: Optional[str]) -> str:

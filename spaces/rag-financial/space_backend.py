@@ -70,6 +70,7 @@ class Source:
     page: Optional[int]
     score: float
     text: str
+    kind: str = "text"  # "graph" for a chart or image description
 
 
 @dataclass
@@ -235,6 +236,7 @@ def _sources_from_chunks(chunks: List[Dict[str, Any]]) -> List[Source]:
             page=c.get("page"),
             score=float(c.get("score") or 0.0),
             text=c.get("text") or c.get("text_preview") or "",
+            kind=c.get("kind") or "text",
         )
         for c in chunks
     ]
@@ -473,7 +475,13 @@ async def ask(
     answer_obj = result.get("answer_obj")
     chunks = (
         [
-            {"document": c.source_document, "page": c.page_number, "score": c.score, "text": c.text}
+            {
+                "document": c.source_document,
+                "page": c.page_number,
+                "score": c.score,
+                "text": c.text,
+                "kind": (c.metadata or {}).get("chunk_type", "text"),
+            }
             for c in answer_obj.citations
         ]
         if answer_obj is not None and answer_obj.citations

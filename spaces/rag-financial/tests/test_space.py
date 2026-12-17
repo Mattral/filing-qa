@@ -843,3 +843,14 @@ async def test_no_billing_line_when_no_model_was_called(pipeline, monkeypatch):
     result = await backend.ask("Unrelated question?", "s1", None, "gemini", "AIza-k")
     assert result.billed_to == ""
     assert "billed to" not in render.answer(result)
+
+
+def test_chart_descriptions_are_labelled_in_the_passages():
+    sources = backend._sources_from_chunks(
+        [
+            {"document": "deck.pdf", "page": 23, "score": 1.0, "text": "Bars", "kind": "graph"},
+            {"document": "deck.pdf", "page": 5, "score": 0.5, "text": "Table"},
+        ]
+    )
+    html = render.answer(backend.Answer(question="q", answer=None, sources=sources))
+    assert "chart description · p. 23" in html and ">p. 5<" in html
