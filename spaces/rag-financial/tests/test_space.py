@@ -572,3 +572,75 @@ async def test_signed_out_also_gets_the_quoted_answer_and_trace(pipeline):
     html = render.answer(result)
     assert "fq-answer-quoted" in html and "How this answer was made" in html
     assert "not signed in" in result.trace.no_model_reason
+
+
+# ── Models for visitor keys ──────────────────────────────────────────────────
+
+GEMINI_OK = {"candidates": [{"content": {"parts": [{"text": "It was $3,308 million."}]}}]}
+
+
+@pytest.mark.parametrize(
+    ("env", "requested", "expected"),
+    [
+        (None, "", "gemini-flash-latest"),  # Google's alias for the current Flash model
+        ("gemini-3.8-flash", "", "gemini-3.8-flash"),  # Space variable
+        ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.6-flash"),  # the visitor's choice
+    ],
+)
+@pytest.mark.asyncio
+async def test_gemini_model_choice(pipeline, provider_http, monkeypatch, env, requested, expected):
+    import httpx
+
+    if env:
+        monkeypatch.setenv("SPACE_GEMINI_MODEL", env)
+    else:
+        monkeypatch.delenv("SPACE_GEMINI_MODEL", raising=False)
+    sent, replies = provider_http
+    replies.append(httpx.Response(200, json=GEMINI_OK))
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    await backend.ask("operating cash flow", "s1", None, "gemini", "AIza-visitor", requested)
+
+    assert sent[0].url.path.endswith(f"/models/{expected}:generateContent")
+
+
+@pytest.mark.parametrize("bad", ["gpt 4", "../../etc", "x" * 101, "-flag"])
+@pytest.mark.asyncio
+async def test_malformed_model_names_are_refused(pipeline, bad):
+    with pytest.raises(backend.VisitorError, match="model name"):
+        await backend.ask("operating cash flow", "s1", None, "openai", "sk-ok", bad)
+
+
+@pytest.mark.asyncio
+async def test_retired_model_is_explained(pipeline, provider_http):
+    import httpx
+
+    _, replies = provider_http
+    replies.append(httpx.Response(404, json={"error": {"code": 404, "status": "NOT_FOUND"}}))
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    result = await backend.ask(
+        "operating cash flow", "s1", None, "gemini", "AIza-visitor", "gemini-2.5-flash"
+    )
+
+    assert result.answer is None and result.quotes
+    assert "Gemini has no model named gemini-2.5-flash" in result.notice
+    assert "AIza-visitor" not in result.notice
+
+
+@pytest.mark.asyncio
+async def test_other_provider_errors_name_the_status_not_the_body(pipeline, provider_http):
+    import httpx
+
+    _, replies = provider_http
+    replies.append(
+        httpx.Response(
+            400,
+            json={"error": {"status": "INVALID_ARGUMENT", "message": "secret detail AIza-visitor"}},
+        )
+    )
+    await backend.ingest(SAMPLE, "s1", None, describe_charts=False)
+
+    result = await backend.ask("operating cash flow", "s1", None, "gemini", "AIza-visitor")
+
+    assert result.notice == "Gemini returned an error (HTTP 400, INVALID_ARGUMENT)."
