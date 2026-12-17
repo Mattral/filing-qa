@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -301,6 +302,11 @@ class RAGPipeline:
                     "graph_augmented_strategy_ignored",
                     detail="set ENABLE_KNOWLEDGE_GRAPH=true to build and use the graph",
                 )
+            if cfg.vision_config.page_images:
+                # Fail at startup, not on the first upload, if the extra is missing.
+                from filing_qa.components.vision.page_images import require_pypdfium2
+
+                require_pypdfium2()
             pipeline = cls(
                 parser=kwargs.get("parser"),
                 vision_describer=kwargs.get("vision_describer")
@@ -341,8 +347,13 @@ class RAGPipeline:
         process_vision: bool = True,
         batch_size: Optional[int] = None,
         skip_unchanged: bool = True,
+        vision_describer: Optional[Any] = None,
     ) -> Dict[str, Any]:
-        """Ingest PDF documents with delta detection, versioning, and full observability."""
+        """Ingest PDF documents with delta detection, versioning, and full observability.
+
+        ``vision_describer`` replaces the pipeline's describer for this call only, e.g.
+        one built with a visitor's own API key; it is used only when ``process_vision``.
+        """
         tenant_id = tenant_id or self._config.multi_tenancy_config.default_tenant
         batch_size = batch_size or self._config.batch_size
         start = time.perf_counter()
@@ -399,14 +410,24 @@ class RAGPipeline:
                 all_elements = await self._redact_elements(all_elements)
 
             # Vision processing
-            if process_vision and self._vision:
-                image_paths = await self._collect_images(to_process)
-                if image_paths:
-                    vision_elements = await self._process_vision_batched(
-                        image_paths, batch_size, tenant_id
-                    )
-                    all_elements.extend(vision_elements)
-                    logger.info("vision_complete", num_graph_elements=len(vision_elements))
+            vision = vision_describer or self._vision
+            if process_vision and vision:
+                with tempfile.TemporaryDirectory(prefix="filing-qa-pages-") as page_dir:
+                    jobs = await self._collect_images(to_process)
+                    if self._config.vision_config.page_images:
+                        jobs += await asyncio.to_thread(
+                            self._render_drawing_pages, to_process, page_dir
+                        )
+                    if jobs:
+                        vision_elements = await self._process_vision_batched(
+                            jobs, batch_size, tenant_id, vision
+                        )
+                        all_elements.extend(vision_elements)
+                        logger.info(
+                            "vision_complete",
+                            images=len(jobs),
+                            num_graph_elements=len(vision_elements),
+                        )
 
             # Embed + store
             if self._embedder and self._vector_store and all_elements:
@@ -506,32 +527,64 @@ class RAGPipeline:
             result.append(elem.__class__(**d))
         return result
 
-    async def _collect_images(self, pdf_paths: List[str]) -> List[str]:
-        """Images the parser extracted from these PDFs (see parser.pdf_image_dir)."""
+    async def _collect_images(self, pdf_paths: List[str]) -> List[Tuple[str, Optional[int], str]]:
+        """Images the parser extracted from these PDFs (see parser.pdf_image_dir).
+
+        Returns (document name, page number or None, image path) per image.
+        """
         from filing_qa.components.parser import pdf_image_dir
 
-        images: List[str] = []
+        jobs: List[Tuple[str, Optional[int], str]] = []
         for pdf_path in pdf_paths:
             img_dir = pdf_image_dir(pdf_path)
             if img_dir.exists():
-                images.extend(
-                    str(p)
+                jobs.extend(
+                    (Path(pdf_path).name, None, str(p))
                     for p in sorted(img_dir.iterdir())
                     if p.suffix.lower() in (".png", ".jpg", ".jpeg")
                 )
-        return images
+        return jobs
+
+    def _render_drawing_pages(
+        self, pdf_paths: List[str], out_dir: str
+    ) -> List[Tuple[str, Optional[int], str]]:
+        """Pages with many vector drawings (charts, tables), rendered for the vision model."""
+        from filing_qa.components.vision.page_images import pages_with_drawings, render_pages
+
+        cfg = self._config.vision_config
+        budget = cfg.max_pages
+        jobs: List[Tuple[str, Optional[int], str]] = []
+        for pdf_path in pdf_paths:
+            if budget <= 0:
+                break
+            pages = pages_with_drawings(pdf_path, cfg.page_min_drawings, budget)
+            budget -= len(pages)
+            name = Path(pdf_path).name
+            jobs.extend((name, page, path) for page, path in render_pages(pdf_path, pages, out_dir))
+        logger.info("drawing_pages_rendered", pages=len(jobs))
+        return jobs
 
     async def _process_vision_batched(
-        self, image_paths: List[str], batch_size: int, tenant_id: str
+        self,
+        jobs: List[Tuple[str, Optional[int], str]],
+        batch_size: int,
+        tenant_id: str,
+        vision: Any,
     ) -> List[Any]:
-        if not self._vision:
-            return []
+        """Describe each image; each description keeps its document name and page."""
         results: List[Any] = []
-        for i in range(0, len(image_paths), batch_size):
-            batch = image_paths[i : i + batch_size]
-            elements = await self._vision.describe_batch(batch, "vision_batch", tenant_id)
-            results.extend(e for e in elements if e is not None)
-            if i + batch_size < len(image_paths):
+        for i in range(0, len(jobs), batch_size):
+            batch = jobs[i : i + batch_size]
+            elements = await asyncio.gather(
+                *[vision.describe(path, document, tenant_id) for document, _, path in batch]
+            )
+            for (_, page, _), element in zip(batch, elements, strict=True):
+                if element is None:
+                    continue
+                if page is not None:
+                    element = element.model_copy(update={"page_number": page})
+                results.append(element)
+            if i + batch_size < len(jobs):
                 await asyncio.sleep(0.5)
         return results
 
