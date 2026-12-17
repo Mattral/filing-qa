@@ -411,6 +411,7 @@ class RAGPipeline:
 
             # Vision processing
             vision = vision_describer or self._vision
+            num_images = num_image_descriptions = 0
             if process_vision and vision:
                 with tempfile.TemporaryDirectory(prefix="filing-qa-pages-") as page_dir:
                     jobs = await self._collect_images(to_process)
@@ -423,6 +424,7 @@ class RAGPipeline:
                             jobs, batch_size, tenant_id, vision
                         )
                         all_elements.extend(vision_elements)
+                        num_images, num_image_descriptions = len(jobs), len(vision_elements)
                         logger.info(
                             "vision_complete",
                             images=len(jobs),
@@ -482,6 +484,9 @@ class RAGPipeline:
                 "tenant_id": tenant_id,
                 "num_files": len(to_process),
                 "num_chunks": len(all_elements),
+                # Images sent to the vision model, and descriptions it returned.
+                "num_images": num_images,
+                "num_image_descriptions": num_image_descriptions,
                 "skipped": len(skipped),
                 "latency_s": round(latency_s, 2),
                 "parsers": parsers_used,

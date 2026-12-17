@@ -161,8 +161,9 @@ async def test_drawn_chart_pages_are_described_with_document_and_page(
     describer = FakeDescriber()
     pipeline = _pipeline(tmp_path, deck)
 
-    await pipeline.ingest([str(deck)], tenant_id="t", vision_describer=describer)
+    result = await pipeline.ingest([str(deck)], tenant_id="t", vision_describer=describer)
 
+    assert (result["num_images"], result["num_image_descriptions"]) == (1, 1)
     # Only the drawn page is sent, under the real file name; the rendered file is removed.
     assert [doc for _, doc in describer.calls] == [deck.name]
     assert not Path(describer.calls[0][0]).exists()
