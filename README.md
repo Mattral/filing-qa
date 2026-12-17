@@ -309,10 +309,24 @@ calculations, guardrails, and cost tracking — using Tesla's real Q3 2023 Inves
 example document.
 
 **Hosted demo**: [Mattral/RAG-Financial-Multimodal](https://huggingface.co/spaces/Mattral/RAG-Financial-Multimodal)
-on Hugging Face Spaces (status `RUNNING` when checked on 2026-10-14). Bring your own OpenAI or
-Gemini key. The Space defaults to `gemini-2.5-flash`, which returns 404 for newly created
-Google API keys; pick a 3.x model or use OpenAI. On the free CPU tier the Space sleeps when
-idle, so the first load can take a minute.
+on Hugging Face Spaces. It installs this package and runs its pipeline: hybrid search, the
+calculator and the numeric checks. Search works without an account. For an AI-written answer, sign in with Hugging Face or
+paste your own OpenAI or Gemini key; model calls are billed to your account, never to the Space.
+Without either, the Space quotes the closest sentence from the filing and shows the passages it
+found. On the free CPU tier the Space sleeps when idle, so the first load can take a minute.
+
+<p align="center">
+  <img src="docs/assets/space/filing-qa-answer.png" width="720"
+       alt="The Space after a question on the sample report, signed out: the closest sentence from the filing with its page, a panel showing how the answer was made, and the passages search found">
+</p>
+
+Each answer has a "How this answer was made" panel with the search, calculation and model steps
+of that run. The "How it works" section shows the whole flow:
+
+<p align="center">
+  <img src="docs/assets/space/filing-qa-how-it-works.png" width="720"
+       alt="Diagram: a PDF becomes pages, passages and an index; a question goes through an injection check, search, an optional calculation, the answer and a check of its numbers against the passages">
+</p>
 
 Its source is in [`spaces/rag-financial/`](spaces/rag-financial/). To run it locally:
 
@@ -321,10 +335,6 @@ cd spaces/rag-financial
 pip install -r requirements.txt
 python app.py
 ```
-
-Bring your own OpenAI or Google Gemini API key (Gemini has a free tier). The Space mirrors
-`src/filing_qa/`'s hybrid retrieval + guardrail logic in a self-contained form with full
-pipeline transparency — see exactly how each answer was retrieved and generated.
 
 ---
 
