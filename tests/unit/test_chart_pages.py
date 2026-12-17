@@ -7,12 +7,13 @@ rectangles, page 2 is text only. Vision calls are made by a fake describer.
 
 from __future__ import annotations
 
+import struct
 import sys
+import zlib
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from PIL import Image
 
 from filing_qa.components.base import DocumentElement
 from filing_qa.components.version_manager import DocumentVersionManager
@@ -84,9 +85,14 @@ def test_the_most_drawn_pages_are_kept_within_the_limit(tmp_path):
 def test_pages_render_as_png_no_larger_than_the_limit(deck, tmp_path):
     rendered = render_pages(str(deck), [1], str(tmp_path / "out"))
     assert [page for page, _ in rendered] == [1]
-    with Image.open(rendered[0][1]) as image:
-        assert image.format == "PNG"
-        assert max(image.size) <= MAX_SIDE_PX
+    data = Path(rendered[0][1]).read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    width, height = struct.unpack(">II", data[16:24])
+    # 792x612 points at the 2x cap; never more than MAX_SIDE_PX on the long side.
+    assert (width, height) == (1584, 1224) and max(width, height) <= MAX_SIDE_PX
+    # The bars are drawn in black on a white page: both colours are present.
+    pixels = zlib.decompressobj().decompress(data[data.index(b"IDAT") + 4 :])
+    assert b"\x00\x00\x00" in pixels and b"\xff\xff\xff" in pixels
 
 
 def test_missing_pypdfium2_is_a_clear_configuration_error(monkeypatch):

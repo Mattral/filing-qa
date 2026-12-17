@@ -62,7 +62,7 @@ jobs:
           enable-cache: true
 
       - name: Install test deps from the lockfile
-        run: uv sync --frozen --no-default-groups --group test --extra api --extra qdrant
+        run: uv sync --frozen --no-default-groups --group test --extra api --extra qdrant --extra charts
 
       # Blocking: a failing test or coverage below 70% fails the job.
       - name: Run unit + integration tests (combined coverage)
