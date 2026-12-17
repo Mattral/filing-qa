@@ -41,6 +41,7 @@ async def test_retrieve_returns_chunks_with_citations_and_never_generates():
             "page": 7,
             "chunk_id": "hash-1",
             "score": 0.91,
+            "kind": "text",
         }
     ]
     assert retriever.retrieve.await_args.kwargs["top_k"] == 3
