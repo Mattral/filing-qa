@@ -28,6 +28,8 @@ CSS = """
 .dark { --fq-border: #334155; --fq-accent: #818cf8; --fq-accent-soft: #272a4d;
   --fq-card: #1e293b; --fq-muted: #94a3b8; }
 .gradio-container { max-width: 1180px !important; margin: 0 auto; }
+.gradio-container input[type="checkbox"], .gradio-container input[type="radio"] {
+  border: 1.5px solid var(--fq-muted) !important; }
 /* Room for the Hugging Face badge shown at the top right on *.hf.space. */
 #fq-header { display: flex; align-items: center; justify-content: space-between;
   gap: 16px; padding: 44px 2px 4px; }
@@ -133,20 +135,26 @@ def show_signin(profile: Optional[gr.OAuthProfile]) -> str:
 
 async def add_filing(
     pdf_path: Optional[str],
+    read_charts: bool,
+    provider: str,
+    api_key: str,
+    model: str,
     request: gr.Request,
     oauth_token: Optional[gr.OAuthToken],
 ) -> str:
     if not pdf_path:
         return render.status_message("Choose a PDF first, or use the sample report.")
     try:
-        outcome = await backend.ingest(pdf_path, request.session_hash)
+        outcome = await backend.ingest(
+            pdf_path, request.session_hash, provider, api_key, model, read_charts
+        )
     except Exception as exc:
         return render.error(backend.friendly_error(exc))
     return render.status(outcome)
 
 
 async def use_sample(request: gr.Request, oauth_token: Optional[gr.OAuthToken]) -> str:
-    return await add_filing(SAMPLE_PDF, request, oauth_token)
+    return await add_filing(SAMPLE_PDF, False, "", "", "", request, oauth_token)
 
 
 async def ask(
@@ -178,11 +186,44 @@ def create_demo() -> gr.Blocks:
                 gr.LoginButton(elem_id="fq-login", size="md")
         banner = gr.HTML(render.signin_banner(None))
 
+        with gr.Accordion("Use your own API key (optional)", open=False, elem_id="fq-key"):
+            with gr.Row(equal_height=False):
+                provider = gr.Radio(
+                    [("OpenAI", "openai"), ("Gemini", "gemini")],
+                    value="openai",
+                    label="Provider",
+                    scale=1,
+                    min_width=200,
+                )
+                api_key = gr.Textbox(
+                    label="API key",
+                    type="password",
+                    placeholder="sk-… or AIza…",
+                    info="Billed to your key, for answers and charts in this tab; never stored "
+                    "or logged.",
+                    scale=2,
+                    min_width=240,
+                )
+                model = gr.Textbox(
+                    label="Model (optional)",
+                    placeholder=_model_hint("openai"),
+                    max_lines=1,
+                    scale=1,
+                    min_width=200,
+                )
+            provider.change(_model_hint_update, inputs=provider, outputs=model)
+
         with gr.Row(equal_height=False):
             with gr.Column(scale=4, min_width=280):
                 with gr.Group():
                     gr.HTML('<div class="fq-step">1 · Add a filing</div>')
                     pdf = gr.File(label="PDF", file_types=[".pdf"], type="filepath", height=130)
+                    charts = gr.Checkbox(
+                        label="Read charts and tables",
+                        info=f"Uses your API key above: one call per page with charts or tables, "
+                        f"at most {backend.max_chart_pages()}.",
+                        value=False,
+                    )
                     with gr.Row():
                         add_btn = gr.Button("Index filing", variant="primary")
                         sample_btn = gr.Button("Use sample report", variant="secondary")
@@ -195,25 +236,6 @@ def create_demo() -> gr.Blocks:
                         placeholder="What was operating cash flow in the third quarter?",
                         lines=2,
                     )
-                    with gr.Accordion("Use your own API key (optional)", open=False):
-                        provider = gr.Radio(
-                            [("OpenAI", "openai"), ("Gemini", "gemini")],
-                            value="openai",
-                            label="Provider",
-                        )
-                        api_key = gr.Textbox(
-                            label="API key",
-                            type="password",
-                            placeholder="sk-… or AIza…",
-                            info="Billed to your key. Used only for your questions in this tab; "
-                            "never stored or logged.",
-                        )
-                        model = gr.Textbox(
-                            label="Model (optional)",
-                            placeholder=_model_hint("openai"),
-                            max_lines=1,
-                        )
-                        provider.change(_model_hint_update, inputs=provider, outputs=model)
                     ask_btn = gr.Button("Ask", variant="primary")
                 gr.Examples(EXAMPLE_QUESTIONS, inputs=question, label="Examples")
 
@@ -234,7 +256,7 @@ def create_demo() -> gr.Blocks:
         )
 
         demo.load(show_signin, inputs=None, outputs=banner)
-        add_btn.click(add_filing, inputs=[pdf], outputs=status)
+        add_btn.click(add_filing, inputs=[pdf, charts, provider, api_key, model], outputs=status)
         sample_btn.click(use_sample, inputs=None, outputs=status)
         ask_inputs = [question, provider, api_key, model]
         ask_btn.click(ask, inputs=ask_inputs, outputs=output)

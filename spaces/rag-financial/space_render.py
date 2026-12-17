@@ -47,6 +47,15 @@ def status(outcome: IngestOutcome) -> str:
         detail = "already indexed in this session"
     else:
         detail = f"{outcome.pages} pages · {outcome.chunks} passages"
+        if outcome.chart_pages == 0:
+            detail += " · no pages with charts or tables found"
+        elif outcome.chart_pages:
+            detail += (
+                f" · charts and tables: {outcome.charts_described} of "
+                f"{outcome.chart_pages} pages described"
+            )
+            if outcome.charts_described < outcome.chart_pages:
+                detail += " (the rest failed; check the model name under your key)"
     return (
         '<div class="fq-status fq-status-ok">'
         f'<span class="fq-dot"></span><b>{escape(outcome.filename)}</b>'
@@ -211,7 +220,7 @@ def how_it_works() -> str:
     )
     return (
         f'<div class="fq-how">{svg}<p class="fq-muted">Search runs inside this Space, so it '
-        "works without an account. Only the answer calls a model, "
+        "works without an account. Only answers and reading charts call a model, "
         "billed to your own account. The calculator runs only checked arithmetic; "
         "text from documents is never run as code.</p></div>"
     )

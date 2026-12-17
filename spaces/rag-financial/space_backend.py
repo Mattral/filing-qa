@@ -21,7 +21,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 # Settings for the package; a Space variable with the same name overrides each one.
 _SPACE_DEFAULTS = {
@@ -29,7 +29,10 @@ _SPACE_DEFAULTS = {
     "HF_TOKEN_SOURCE": "request",
     "VECTOR_STORE_CONFIG__PROVIDER": "memory",
     "VECTOR_STORE_CONFIG__EMBEDDING_PROVIDER": "local",
+    # No describer of the Space's own; charts are read only with a visitor's key.
     "VISION_CONFIG__ENABLED": "false",
+    "VISION_CONFIG__PAGE_IMAGES": "true",
+    "VISION_CONFIG__MAX_PAGES": "20",
     "CACHE_CONFIG__BACKEND": "memory",
     "DOC_REGISTRY_PATH": "/tmp/filing-qa/registry.json",
     "SECURITY_CONFIG__AUDIT_LOG_PATH": "/tmp/filing-qa/audit",
@@ -71,6 +74,9 @@ class IngestOutcome:
     pages: int
     chunks: int
     already_indexed: bool = False
+    # Set when charts were requested: pages sent to the vision model, and described.
+    chart_pages: Optional[int] = None
+    charts_described: int = 0
 
 
 @dataclass
@@ -141,6 +147,13 @@ async def get_pipeline():
     return _pipeline
 
 
+def max_chart_pages() -> int:
+    """Most pages sent to the vision model per upload (VISION_CONFIG__MAX_PAGES)."""
+    from filing_qa.config import get_config
+
+    return get_config().vision_config.max_pages
+
+
 def check_pdf(path: str) -> int:
     """Size and page limits before any work is done; returns the page count."""
     from pypdf import PdfReader
@@ -163,12 +176,41 @@ def check_pdf(path: str) -> int:
     return pages
 
 
-async def ingest(path: str, session_hash: str) -> IngestOutcome:
-    """Index a PDF's text for this session. Makes no model calls."""
+async def ingest(
+    path: str,
+    session_hash: str,
+    provider: str = "",
+    api_key: str = "",
+    model: str = "",
+    read_charts: bool = False,
+) -> IngestOutcome:
+    """Index a PDF for this session. Only reading charts calls a model, on the visitor's key."""
     tenant = tenant_for_session(session_hash)
     pages = check_pdf(path)
+    describer = None
+    if read_charts:
+        if not (api_key or "").strip():
+            raise VisitorError(
+                "To read charts and tables, add your own OpenAI or Gemini key above, "
+                "or untick that option."
+            )
+        describer = key_vision(provider, api_key, model)
     pipeline = await get_pipeline()
-    result = await pipeline.ingest([path], tenant_id=tenant, process_vision=False)
+    result = await pipeline.ingest(
+        [path],
+        tenant_id=tenant,
+        process_vision=read_charts,
+        vision_describer=describer,
+        # Reading charts adds to a filing indexed earlier without them.
+        skip_unchanged=not read_charts,
+    )
+    if read_charts:
+        logger.warning(
+            "charts: %s %s/%s",
+            KEY_PROVIDERS.get(provider, "?"),
+            result.get("num_image_descriptions"),
+            result.get("num_images"),
+        )
     if result.get("status") not in (None, "success"):
         raise VisitorError("The document could not be indexed.")
     return IngestOutcome(
@@ -176,6 +218,8 @@ async def ingest(path: str, session_hash: str) -> IngestOutcome:
         pages=pages,
         chunks=int(result.get("num_chunks") or 0),
         already_indexed=bool(result.get("skipped")) and not result.get("num_files"),
+        chart_pages=int(result.get("num_images") or 0) if read_charts else None,
+        charts_described=int(result.get("num_image_descriptions") or 0),
     )
 
 
@@ -251,17 +295,38 @@ def key_model(provider: str, requested: str = "") -> Optional[str]:
     return os.environ.get(f"SPACE_{provider.upper()}_MODEL") or KEY_MODEL_DEFAULTS.get(provider)
 
 
-def key_generator(provider: str, api_key: str, model: str = ""):
-    """A generator that bills this visitor's own key, for one question."""
-    from filing_qa.components.generator import GeminiGenerator, OpenAIGenerator
-    from filing_qa.config import LLMConfig
-
+def _visitor_key(provider: str, api_key: str) -> Tuple[str, str]:
+    """The visitor's provider and key, checked; raises VisitorError."""
     key = (api_key or "").strip()
     if len(key) > MAX_KEY_CHARS or any(ch.isspace() for ch in key):
         raise VisitorError("That API key does not look right. Paste the key on its own.")
     provider = (provider or "").strip().lower()
     if provider not in KEY_PROVIDERS:
         raise VisitorError("Choose OpenAI or Gemini for your API key.")
+    return provider, key
+
+
+def key_vision(provider: str, api_key: str, model: str = ""):
+    """A vision describer that bills this visitor's own key, for one upload."""
+    from filing_qa.components.vision import OpenAIVisionDescriber
+    from filing_qa.components.vision.gemini_adapter import GeminiVisionDescriber
+    from filing_qa.config import LLMConfig, VisionConfig
+
+    provider, key = _visitor_key(provider, api_key)
+    model = key_model(provider, model)
+    if provider == "gemini":
+        return GeminiVisionDescriber(model=model, api_key=key)
+    # OpenAI's own endpoint (not the Space's), one model, no fallback model.
+    cfg = VisionConfig(model=model or LLMConfig().model, base_url=None, fallback_model=None)
+    return OpenAIVisionDescriber(vision_config=cfg, api_key=key)
+
+
+def key_generator(provider: str, api_key: str, model: str = ""):
+    """A generator that bills this visitor's own key, for one question."""
+    from filing_qa.components.generator import GeminiGenerator, OpenAIGenerator
+    from filing_qa.config import LLMConfig
+
+    provider, key = _visitor_key(provider, api_key)
     model = key_model(provider, model)
     # Fresh settings, not the Space's own: the default endpoint of each provider, one model,
     # no fallback model (each retry would be billed to the visitor).
