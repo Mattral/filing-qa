@@ -252,8 +252,6 @@ class FinancialGuardrails:
     4. Refusal for disallowed financial advice patterns
     """
 
-    # Regex for monetary / numeric values worth checking
-    _NUMBER_RE = re.compile(r"\b\d[\d,]*\.?\d*\s*(?:million|billion|trillion|%)?\b", re.I)
     _INJECTION_PATTERNS = re.compile(
         r"(ignore previous|disregard instructions|jailbreak|system prompt|"
         r"act as|you are now|forget your|new persona)",
@@ -266,19 +264,18 @@ class FinancialGuardrails:
         context_chunks: List[str],
         tolerance: float = 0.01,
     ) -> Tuple[bool, List[str]]:
-        """Check that numeric values in the answer appear in context.
+        """Check that the figures stated in the answer appear in the context.
 
-        Returns (passed: bool, ungrounded_numbers: List[str]).
+        Figures are compared by value, so "$23,350M" matches "23,350 million
+        dollars"; citations, years and small integers are not checked (see
+        :func:`filing_qa.utils.numbers.ungrounded_figures`). ``tolerance`` is the
+        relative difference allowed between two values.
+
+        Returns (passed: bool, ungrounded_numbers: List[str]), the figures as written.
         """
-        context_text = " ".join(context_chunks).lower()
-        answer_numbers = self._NUMBER_RE.findall(answer)
-        ungrounded: List[str] = []
+        from filing_qa.utils.numbers import ungrounded_figures
 
-        for num_str in answer_numbers:
-            # Normalise: remove commas and whitespace
-            cleaned = re.sub(r"[\s,]", "", num_str).lower()
-            if cleaned not in context_text.replace(",", "").replace(" ", ""):
-                ungrounded.append(num_str)
+        ungrounded = ungrounded_figures(answer, context_chunks, rel_tol=tolerance)
 
         passed = len(ungrounded) == 0
         if not passed:

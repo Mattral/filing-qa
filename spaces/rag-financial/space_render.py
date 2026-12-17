@@ -242,8 +242,9 @@ def answer(result: Answer) -> str:
         if result.grounded is False and result.ungrounded_numbers:
             numbers = ", ".join(escape(n) for n in result.ungrounded_numbers[:8])
             parts.append(
-                '<div class="fq-check fq-check-warn">Check these numbers: they do not appear '
-                f"in the passages below ({numbers}). Derived figures are flagged too.</div>"
+                '<div class="fq-check fq-check-warn">Not found in the passages below: '
+                f"<b>{numbers}</b>. Check these figures; correctly calculated ones are listed "
+                "too.</div>"
             )
         elif result.grounded:
             parts.append(
