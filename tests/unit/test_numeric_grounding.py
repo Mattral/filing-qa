@@ -71,7 +71,6 @@ def test_citations_years_and_small_integers_are_not_checked():
 
 def test_tolerance_sets_how_close_a_value_must_be():
     g = FinancialGuardrails()
-    assert g.check_numeric_grounding("Revenue was 23,400 million.", [PAGE_1], tolerance=0.01)[0]
-    assert not g.check_numeric_grounding(
-        "Revenue was 23,400 million.", [PAGE_1], tolerance=0.001
-    )[0]
+    answer = "Revenue was 23,400 million."
+    assert g.check_numeric_grounding(answer, [PAGE_1], tolerance=0.01)[0]
+    assert not g.check_numeric_grounding(answer, [PAGE_1], tolerance=0.001)[0]
