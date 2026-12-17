@@ -21,9 +21,10 @@ class VisionConfig(BaseModel):
     model: str = "gpt-4o"
     # Gemini vision model, used by the gemini provider when `model` is not a Gemini model.
     gemini_model: str = "gemini-flash-latest"
-    # Reasoning budget for thinking models (Gemini), granted on top of max_tokens so hidden
-    # reasoning cannot use up the description's tokens. None = provider default.
-    thinking_budget_tokens: Optional[int] = Field(1024, ge=0)
+    # Extra output tokens on top of max_tokens for a thinking model's hidden reasoning
+    # (Gemini counts reasoning against maxOutputTokens). Not sent as a thinking budget:
+    # the model's own thinking defaults are kept, as Google recommends for Gemini 3.
+    thinking_headroom_tokens: int = Field(4096, ge=0)
     # Also render whole pages that contain many vector drawings (charts, diagrams, ruled
     # tables) and describe them, one vision call per page. Charts drawn as vectors are
     # not embedded images, so image extraction misses them. Needs the `charts` extra.

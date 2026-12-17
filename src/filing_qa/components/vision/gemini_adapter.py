@@ -29,6 +29,9 @@ from filing_qa.utils.provider_errors import raise_for_gemini_status
 
 logger = structlog.get_logger(__name__)
 
+# Calls per image when Gemini replies with no text (one retry).
+_ATTEMPTS = 2
+
 # Estimated USD per 1M tokens, for cost tracking only; unlisted models use a default.
 _GEMINI_PRICING = {
     "gemini-2.5-flash": {"prompt": 0.15, "completion": 0.60},
@@ -50,7 +53,7 @@ class GeminiVisionDescriber(BaseVisionDescriber):
         self,
         model: Optional[str] = None,
         max_tokens: Optional[int] = None,
-        temperature: float = 0.1,
+        temperature: Optional[float] = None,
         timeout: int = 120,
         api_key: Optional[str] = None,
     ) -> None:
@@ -59,7 +62,7 @@ class GeminiVisionDescriber(BaseVisionDescriber):
         cfg = get_config().vision_config
         self._model = model or (cfg.model if "gemini" in cfg.model else cfg.gemini_model)
         self._max_tokens = max_tokens or cfg.max_tokens
-        self._thinking_budget = cfg.thinking_budget_tokens
+        self._headroom = cfg.thinking_headroom_tokens
         self._temperature = temperature
         self._timeout = timeout
         self._api_key = api_key.strip() if api_key else None
@@ -70,12 +73,13 @@ class GeminiVisionDescriber(BaseVisionDescriber):
         return f"gemini/{self._model}"
 
     def _generation_config(self) -> dict:
-        config = {"temperature": self._temperature, "maxOutputTokens": self._max_tokens}
-        # On thinking models maxOutputTokens covers reasoning and the description; grant
-        # the reasoning its own budget on top (as GeminiGenerator does).
-        if self._thinking_budget is not None:
-            config["maxOutputTokens"] = self._max_tokens + self._thinking_budget
-            config["thinkingConfig"] = {"thinkingBudget": self._thinking_budget}
+        # On thinking models maxOutputTokens covers hidden reasoning and the description,
+        # so leave room for both. Temperature and thinking settings keep the model's
+        # defaults unless set: Google advises against lowering Gemini 3's temperature
+        # (it can loop), and thinkingBudget is the older setting.
+        config: dict = {"maxOutputTokens": self._max_tokens + self._headroom}
+        if self._temperature is not None:
+            config["temperature"] = self._temperature
         return config
 
     def _get_api_key(self) -> str:
@@ -110,26 +114,43 @@ class GeminiVisionDescriber(BaseVisionDescriber):
                 "generationConfig": self._generation_config(),
             }
 
+            # An empty reply (no text, finished normally) happens now and then on
+            # thinking models; ask once more before giving up on the image.
             async with httpx.AsyncClient(timeout=self._timeout) as client:
-                resp = await client.post(url, json=payload, headers={"x-goog-api-key": api_key})
-                raise_for_gemini_status(resp)
-                data = resp.json()
+                for attempt in range(1, _ATTEMPTS + 1):
+                    resp = await client.post(url, json=payload, headers={"x-goog-api-key": api_key})
+                    raise_for_gemini_status(resp)
+                    data = resp.json()
+                    candidate = (data.get("candidates") or [{}])[0]
+                    # Thinking models may return several parts; skip any marked as thoughts.
+                    parts = (candidate.get("content") or {}).get("parts") or []
+                    description = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+                    if description.strip():
+                        break
+                    usage = data.get("usageMetadata", {})
+                    logger.warning(
+                        "gemini_vision_empty",
+                        model=self._model,
+                        image=Path(image_path).name,
+                        attempt=attempt,
+                        finish_reason=candidate.get("finishReason"),
+                        block_reason=(data.get("promptFeedback") or {}).get("blockReason"),
+                        thoughts_tokens=usage.get("thoughtsTokenCount", 0),
+                        output_tokens=usage.get("candidatesTokenCount", 0),
+                    )
+                else:
+                    return None
 
-            candidate = data["candidates"][0]
-            # Thinking models may return several parts; skip any marked as thoughts.
-            parts = candidate.get("content", {}).get("parts", [])
-            description = "".join(p.get("text", "") for p in parts if not p.get("thought"))
             truncated = candidate.get("finishReason") == "MAX_TOKENS"
             if truncated:
+                usage = data.get("usageMetadata", {})
                 logger.warning(
                     "gemini_vision_truncated",
                     model=self._model,
                     image=Path(image_path).name,
-                    thoughts_tokens=data.get("usageMetadata", {}).get("thoughtsTokenCount", 0),
+                    thoughts_tokens=usage.get("thoughtsTokenCount", 0),
+                    output_tokens=usage.get("candidatesTokenCount", 0),
                 )
-            if not description.strip():
-                logger.error("gemini_vision_empty", model=self._model, image=Path(image_path).name)
-                return None
 
             # Approximate cost tracking (Gemini doesn't always return usage)
             usage = data.get("usageMetadata", {})

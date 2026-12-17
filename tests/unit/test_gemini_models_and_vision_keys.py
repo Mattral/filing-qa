@@ -190,15 +190,18 @@ def test_gemini_is_a_configurable_vision_provider(monkeypatch):
         reset_config()
 
 
-async def test_gemini_vision_gives_thinking_its_own_budget(owner_keys, mock_http, chart):
+async def test_gemini_vision_keeps_model_defaults_and_leaves_room_for_thinking(
+    owner_keys, mock_http, chart
+):
     requests, respond_with = mock_http
     respond_with([httpx.Response(200, json=GEMINI_OK)])
 
     await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "tsla.pdf")
 
     body = json.loads(requests[0].content)["generationConfig"]
-    assert body["thinkingConfig"] == {"thinkingBudget": 1024}
-    assert body["maxOutputTokens"] == 1500 + 1024
+    # Google advises keeping Gemini 3's default temperature; thinkingBudget is the old setting.
+    assert "temperature" not in body and "thinkingConfig" not in body
+    assert body["maxOutputTokens"] == 1500 + 4096
 
 
 async def test_gemini_vision_skips_thought_parts_and_flags_truncation(owner_keys, mock_http, chart):
@@ -230,6 +233,26 @@ async def test_gemini_vision_skips_thought_parts_and_flags_truncation(owner_keys
 async def test_gemini_vision_with_only_thoughts_is_not_a_description(owner_keys, mock_http, chart):
     _, respond_with = mock_http
     reply = {"candidates": [{"content": {"parts": [{"text": "Hmm.", "thought": True}]}}]}
-    respond_with([httpx.Response(200, json=reply)])
+    respond_with([httpx.Response(200, json=reply), httpx.Response(200, json=reply)])
 
     assert await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x") is None
+
+
+async def test_gemini_vision_asks_once_more_after_an_empty_reply(owner_keys, mock_http, chart):
+    requests, respond_with = mock_http
+    empty = {"candidates": [{"content": {"parts": []}, "finishReason": "STOP"}]}
+    respond_with([httpx.Response(200, json=empty), httpx.Response(200, json=GEMINI_OK)])
+
+    element = await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x")
+
+    assert element is not None and element.text
+    assert len(requests) == 2
+
+
+async def test_gemini_vision_gives_up_after_two_empty_replies(owner_keys, mock_http, chart):
+    requests, respond_with = mock_http
+    empty = {"candidates": [{"finishReason": "STOP"}]}
+    respond_with([httpx.Response(200, json=empty)] * 3)
+
+    assert await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x") is None
+    assert len(requests) == 2
