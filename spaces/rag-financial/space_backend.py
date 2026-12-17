@@ -56,6 +56,10 @@ _MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$")
 logger = logging.getLogger(__name__)
 
 
+# Sessions with at least one indexed filing (in memory, like the index itself).
+_INDEXED_TENANTS: set = set()
+
+
 class VisitorError(Exception):
     """A problem to show the visitor as is (no internal details)."""
 
@@ -66,6 +70,7 @@ class Source:
     page: Optional[int]
     score: float
     text: str
+    kind: str = "text"  # "graph" for a chart or image description
 
 
 @dataclass
@@ -213,6 +218,7 @@ async def ingest(
         )
     if result.get("status") not in (None, "success"):
         raise VisitorError("The document could not be indexed.")
+    _INDEXED_TENANTS.add(tenant)
     return IngestOutcome(
         filename=Path(path).name,
         pages=pages,
@@ -230,6 +236,7 @@ def _sources_from_chunks(chunks: List[Dict[str, Any]]) -> List[Source]:
             page=c.get("page"),
             score=float(c.get("score") or 0.0),
             text=c.get("text") or c.get("text_preview") or "",
+            kind=c.get("kind") or "text",
         )
         for c in chunks
     ]
@@ -237,10 +244,51 @@ def _sources_from_chunks(chunks: List[Dict[str, Any]]) -> List[Source]:
 
 _STOPWORDS = frozenset(
     {
-        "a", "about", "an", "and", "are", "as", "at", "be", "by", "did", "does", "for",
-        "from", "had", "has", "have", "how", "in", "is", "it", "its", "of", "on", "or",
-        "per", "that", "the", "their", "there", "this", "to", "was", "were", "what", "when",
-        "which", "who", "why", "with", "during", "over", "compared", "versus", "vs", "total"
+        "a",
+        "about",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "did",
+        "does",
+        "for",
+        "from",
+        "had",
+        "has",
+        "have",
+        "how",
+        "in",
+        "is",
+        "it",
+        "its",
+        "of",
+        "on",
+        "or",
+        "per",
+        "that",
+        "the",
+        "their",
+        "there",
+        "this",
+        "to",
+        "was",
+        "were",
+        "what",
+        "when",
+        "which",
+        "who",
+        "why",
+        "with",
+        "during",
+        "over",
+        "compared",
+        "versus",
+        "vs",
+        "total",
     }
 )
 
@@ -283,6 +331,11 @@ def best_quotes(question: str, sources: List[Source], limit: int = 2) -> List[Qu
         if len(quotes) == limit:
             break
     return quotes
+
+
+def grounded_if_figures(answer: str, grounded: Optional[bool]) -> Optional[bool]:
+    """The number check's result, or None when the answer states no figures to check."""
+    return grounded if re.search(r"\d", answer) else None
 
 
 def key_model(provider: str, requested: str = "") -> Optional[str]:
@@ -388,6 +441,12 @@ async def ask(
 
     generator = key_generator(provider, api_key, model) if (api_key or "").strip() else None
     label = KEY_PROVIDERS.get((provider or "").strip().lower(), "") if generator else "Hugging Face"
+    if tenant not in _INDEXED_TENANTS:
+        # Nothing to search: say so, and call no model.
+        raise VisitorError(
+            "Add a filing first: index a PDF in step 1, or use the sample report. "
+            "If you just pressed Index filing, wait for the line under the buttons."
+        )
     if generator is None and not token:
         return await _without_answer(pipeline, question, tenant)
 
@@ -416,13 +475,21 @@ async def ask(
     answer_obj = result.get("answer_obj")
     chunks = (
         [
-            {"document": c.source_document, "page": c.page_number, "score": c.score, "text": c.text}
+            {
+                "document": c.source_document,
+                "page": c.page_number,
+                "score": c.score,
+                "text": c.text,
+                "kind": (c.metadata or {}).get("chunk_type", "text"),
+            }
             for c in answer_obj.citations
         ]
         if answer_obj is not None and answer_obj.citations
         else result.get("sources", [])
     )
     guard = result.get("guardrails") or {}
+    if not result.get("answer"):
+        billed_to = ""  # no passages matched, so no model was called
     return Answer(
         trace=_trace(result, question),
         question=question,
@@ -430,7 +497,9 @@ async def ask(
         sources=_sources_from_chunks(chunks),
         model=getattr(answer_obj, "model_used", "") or "",
         latency_ms=float((result.get("metrics") or {}).get("total_latency_ms") or 0.0),
-        grounded=guard.get("numeric_grounding_passed"),
+        grounded=grounded_if_figures(
+            result.get("answer") or "", guard.get("numeric_grounding_passed")
+        ),
         ungrounded_numbers=[str(n) for n in guard.get("ungrounded_numbers") or []],
         billed_to=billed_to,
     )

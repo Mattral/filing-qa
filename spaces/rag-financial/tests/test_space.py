@@ -92,6 +92,7 @@ async def pipeline(tmp_path, monkeypatch):
         embedder=BagOfWordsEmbedder(), vector_store=InMemoryVectorStore(), generator=generator
     )
     monkeypatch.setattr(backend, "_pipeline", built)
+    monkeypatch.setattr(backend, "_INDEXED_TENANTS", set())
     yield generator
     reset_config()
 
@@ -802,3 +803,54 @@ def test_visitor_vision_goes_to_the_keys_own_provider(monkeypatch):
             backend.key_vision("anthropic", "sk-visitor")
     finally:
         reset_config()
+
+
+@pytest.mark.asyncio
+async def test_asking_before_any_filing_says_so_and_calls_no_model(pipeline, monkeypatch):
+    called = []
+
+    async def query(*args, **kwargs):
+        called.append(args)
+
+    monkeypatch.setattr(backend._pipeline, "query", query)
+    with pytest.raises(backend.VisitorError, match="Add a filing first"):
+        await backend.ask("How many vehicles were delivered?", "s-empty", None, "gemini", "AIza-k")
+    assert called == []
+
+
+def test_no_number_check_line_for_an_answer_without_figures():
+    html = render.answer(
+        backend.Answer(
+            question="q",
+            answer="This information is not available in the provided documents.",
+            sources=[],
+            grounded=backend.grounded_if_figures(
+                "This information is not available in the provided documents.", True
+            ),
+        )
+    )
+    assert "Every number" not in html
+
+
+@pytest.mark.asyncio
+async def test_no_billing_line_when_no_model_was_called(pipeline, monkeypatch):
+    await backend.ingest(SAMPLE, "s1")
+
+    async def no_passages(*args, **kwargs):
+        return {"status": "success", "answer": None, "sources": [], "metrics": {}}
+
+    monkeypatch.setattr(backend._pipeline, "query", no_passages)
+    result = await backend.ask("Unrelated question?", "s1", None, "gemini", "AIza-k")
+    assert result.billed_to == ""
+    assert "billed to" not in render.answer(result)
+
+
+def test_chart_descriptions_are_labelled_in_the_passages():
+    sources = backend._sources_from_chunks(
+        [
+            {"document": "deck.pdf", "page": 23, "score": 1.0, "text": "Bars", "kind": "graph"},
+            {"document": "deck.pdf", "page": 5, "score": 0.5, "text": "Table"},
+        ]
+    )
+    html = render.answer(backend.Answer(question="q", answer=None, sources=sources))
+    assert "chart description · p. 23" in html and ">p. 5<" in html
