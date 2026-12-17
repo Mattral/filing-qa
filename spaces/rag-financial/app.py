@@ -146,7 +146,7 @@ async def add_filing(
 
 
 async def use_sample(request: gr.Request, oauth_token: Optional[gr.OAuthToken]) -> str:
-    return await add_filing(SAMPLE_PDF, False, request, oauth_token)
+    return await add_filing(SAMPLE_PDF, request, oauth_token)
 
 
 async def ask(

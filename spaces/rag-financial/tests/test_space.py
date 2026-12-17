@@ -660,3 +660,14 @@ async def test_indexing_makes_no_model_calls_and_claims_no_charts(pipeline):
     html = render.status(outcome)
     assert "chart" not in html.lower()
     assert backend.os.environ["VISION_CONFIG__ENABLED"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_the_buttons_handlers_run(app_module, pipeline):
+    # Call the functions the buttons are wired to, as Gradio does.
+    request = type("Request", (), {"session_hash": "s-buttons"})()
+    sample = await app_module.use_sample(request, None)
+    assert "example_corp_quarterly_report.pdf" in sample and "fq-status-ok" in sample
+    uploaded = await app_module.add_filing(str(SAMPLE), request, None)
+    assert "fq-status-ok" in uploaded
+    assert "Choose a PDF" in await app_module.add_filing(None, request, None)
