@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -25,6 +24,7 @@ from typing import Any, Dict, List, Optional
 import structlog
 
 from filing_qa.components.base import BaseEvaluator, GeneratedAnswer
+from filing_qa.utils.numbers import NUMBER_RE, SCALE, parse_numbers
 
 logger = structlog.get_logger(__name__)
 
@@ -82,36 +82,10 @@ class EvalReport:
 # Deterministic (LLM-free) checks against golden-dataset fields
 # ---------------------------------------------------------------------------
 
-_NUMBER_RE = re.compile(
-    r"(?<![\w.])[-$]*(\d[\d,]*(?:\.\d+)?)(?!\d|\.\d|-[A-Za-z])\s*"
-    r"(%|percent\b|trillion\b|billion\b|million\b|thousand\b|[TBMK]\b)?",
-    re.IGNORECASE,
-)
-_SCALE = {
-    "trillion": 1e12,
-    "t": 1e12,
-    "billion": 1e9,
-    "b": 1e9,
-    "million": 1e6,
-    "m": 1e6,
-    "thousand": 1e3,
-    "k": 1e3,
-}
-
-
-def _parse_numbers(text: str) -> List[tuple]:
-    """Return ``(value, kind)`` with kind "pct", "scaled" (had a unit word) or "plain"."""
-    found = []
-    for match in _NUMBER_RE.finditer(text):
-        value = float(match.group(1).replace(",", ""))
-        unit = (match.group(2) or "").lower()
-        if unit in ("%", "percent"):
-            found.append((value, "pct"))
-        elif unit:
-            found.append((value * _SCALE[unit], "scaled"))
-        else:
-            found.append((value, "plain"))
-    return found
+# Kept under these names for callers that import them from here.
+_NUMBER_RE = NUMBER_RE
+_SCALE = SCALE
+_parse_numbers = parse_numbers
 
 
 def extract_numbers(text: str) -> List[tuple]:

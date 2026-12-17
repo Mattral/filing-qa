@@ -644,3 +644,16 @@ async def test_other_provider_errors_name_the_status_not_the_body(pipeline, prov
     result = await backend.ask("operating cash flow", "s1", None, "gemini", "AIza-visitor")
 
     assert result.notice == "Gemini returned an error (HTTP 400, INVALID_ARGUMENT)."
+
+
+def test_ungrounded_warning_names_the_figures():
+    html = render.answer(
+        backend.Answer(
+            question="q",
+            answer="Revenue was $23,999M.",
+            sources=[],
+            grounded=False,
+            ungrounded_numbers=["$23,999M"],
+        )
+    )
+    assert "Not found in the passages below: <b>$23,999M</b>" in html

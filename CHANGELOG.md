@@ -50,6 +50,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   and a vector store round-trip job.
 
 ### Fixed
+- **Numeric grounding check compared text, not values.** It read "$23,350M" as "23,", so a
+  wrong figure such as "$23,999M" passed against "23,350 million dollars", and it flagged page
+  numbers in citations such as "[Source: report.pdf, Page 1]". It now compares values across
+  "$", "M"/"B"/"K" and "million"/"billion", skips citations, years and integers up to 31, and
+  honours its `tolerance` argument. Number parsing moved to `filing_qa.utils.numbers`, shared
+  with the evaluator.
 - Qdrant: chunks with identical text in two places (for example the same boilerplate page in two
   filings) shared one point ID, so the later one replaced the earlier. Point IDs now combine
   document, page and text. Collections written by earlier versions should be recreated
