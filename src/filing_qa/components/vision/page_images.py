@@ -8,6 +8,8 @@ whole. Needs pypdfium2: ``pip install 'filing-qa[charts]'``.
 
 from __future__ import annotations
 
+import struct
+import zlib
 from pathlib import Path
 from typing import Any, List, Tuple
 
@@ -73,9 +75,37 @@ def render_pages(pdf_path: str, pages: List[int], out_dir: str) -> List[Tuple[in
             width, height = page.get_size()
             scale = min(2.0, MAX_SIDE_PX / max(width, height, 1.0))
             path = out / f"{Path(pdf_path).stem}_page{number:04d}.png"
-            page.render(scale=scale).to_pil().convert("RGB").save(path)
+            import pypdfium2.raw as raw
+
+            bitmap = page.render(
+                scale=scale, force_bitmap_format=raw.FPDFBitmap_BGR, rev_byteorder=True
+            )
+            _write_png(path, bitmap.width, bitmap.height, bitmap.stride, bytes(bitmap.buffer))
+            bitmap.close()
             page.close()
             rendered.append((number, str(path)))
         return rendered
     finally:
         pdf.close()
+
+
+def _write_png(path: Path, width: int, height: int, stride: int, rgb: bytes) -> None:
+    """Write 8-bit RGB rows (``stride`` bytes apart) as a PNG, with no imaging library."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    row = width * 3
+    raw_rows = b"".join(b"\x00" + rgb[y * stride : y * stride + row] for y in range(height))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8-bit RGB
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(raw_rows, 6))
+        + chunk(b"IEND", b"")
+    )
