@@ -212,3 +212,24 @@ async def test_a_bad_key_stops_the_ingest_with_a_clear_error(page_images_on, tmp
         await _pipeline(tmp_path, deck).ingest(
             [str(deck)], tenant_id="t", vision_describer=describer
         )
+
+
+async def test_search_results_say_which_passages_are_chart_descriptions(
+    page_images_on, tmp_path, deck
+):
+    from filing_qa.components.retriever import BM25Index, HybridRetriever
+
+    pipeline = _pipeline(tmp_path, deck)
+    pipeline._vector_store.search = AsyncMock(return_value=[])
+    pipeline._embedder.embed_query = AsyncMock(return_value=[1.0, 0.0])
+    bm25 = BM25Index()
+    pipeline._bm25_index = bm25
+    pipeline._retriever = HybridRetriever(
+        vector_store=pipeline._vector_store, embedder=pipeline._embedder, bm25_index=bm25
+    )
+    await pipeline.ingest([str(deck)], tenant_id="t", vision_describer=FakeDescriber())
+
+    found = await pipeline.retrieve("bar chart revenue periods", tenant_id="t", top_k=5)
+
+    kinds = {(c["kind"], c["page"]) for c in found["chunks"]}
+    assert ("graph", 1) in kinds and ("text", 2) in kinds

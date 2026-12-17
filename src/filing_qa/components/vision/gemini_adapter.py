@@ -49,7 +49,7 @@ class GeminiVisionDescriber(BaseVisionDescriber):
     def __init__(
         self,
         model: Optional[str] = None,
-        max_tokens: int = 1500,
+        max_tokens: Optional[int] = None,
         temperature: float = 0.1,
         timeout: int = 120,
         api_key: Optional[str] = None,
@@ -58,7 +58,8 @@ class GeminiVisionDescriber(BaseVisionDescriber):
             raise ValueError("api_key is empty; pass None to use GOOGLE_API_KEY.")
         cfg = get_config().vision_config
         self._model = model or (cfg.model if "gemini" in cfg.model else cfg.gemini_model)
-        self._max_tokens = max_tokens
+        self._max_tokens = max_tokens or cfg.max_tokens
+        self._thinking_budget = cfg.thinking_budget_tokens
         self._temperature = temperature
         self._timeout = timeout
         self._api_key = api_key.strip() if api_key else None
@@ -67,6 +68,15 @@ class GeminiVisionDescriber(BaseVisionDescriber):
     @property
     def name(self) -> str:
         return f"gemini/{self._model}"
+
+    def _generation_config(self) -> dict:
+        config = {"temperature": self._temperature, "maxOutputTokens": self._max_tokens}
+        # On thinking models maxOutputTokens covers reasoning and the description; grant
+        # the reasoning its own budget on top (as GeminiGenerator does).
+        if self._thinking_budget is not None:
+            config["maxOutputTokens"] = self._max_tokens + self._thinking_budget
+            config["thinkingConfig"] = {"thinkingBudget": self._thinking_budget}
+        return config
 
     def _get_api_key(self) -> str:
         # The caller's key if given, else GOOGLE_API_KEY from .env or the environment.
@@ -97,10 +107,7 @@ class GeminiVisionDescriber(BaseVisionDescriber):
                         ]
                     }
                 ],
-                "generationConfig": {
-                    "temperature": self._temperature,
-                    "maxOutputTokens": self._max_tokens,
-                },
+                "generationConfig": self._generation_config(),
             }
 
             async with httpx.AsyncClient(timeout=self._timeout) as client:
@@ -108,7 +115,21 @@ class GeminiVisionDescriber(BaseVisionDescriber):
                 raise_for_gemini_status(resp)
                 data = resp.json()
 
-            description = data["candidates"][0]["content"]["parts"][0]["text"]
+            candidate = data["candidates"][0]
+            # Thinking models may return several parts; skip any marked as thoughts.
+            parts = candidate.get("content", {}).get("parts", [])
+            description = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+            truncated = candidate.get("finishReason") == "MAX_TOKENS"
+            if truncated:
+                logger.warning(
+                    "gemini_vision_truncated",
+                    model=self._model,
+                    image=Path(image_path).name,
+                    thoughts_tokens=data.get("usageMetadata", {}).get("thoughtsTokenCount", 0),
+                )
+            if not description.strip():
+                logger.error("gemini_vision_empty", model=self._model, image=Path(image_path).name)
+                return None
 
             # Approximate cost tracking (Gemini doesn't always return usage)
             usage = data.get("usageMetadata", {})
@@ -144,6 +165,7 @@ class GeminiVisionDescriber(BaseVisionDescriber):
                     "vision_model": self._model,
                     "image_path": image_path,
                     "cost_usd": cost_usd,
+                    "truncated": truncated,
                 },
             )
 
