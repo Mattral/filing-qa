@@ -256,3 +256,58 @@ async def test_gemini_vision_gives_up_after_two_empty_replies(owner_keys, mock_h
 
     assert await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x") is None
     assert len(requests) == 2
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    import filing_qa.components.vision.gemini_adapter as adapter
+
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(adapter.asyncio, "sleep", sleep)
+    return waits
+
+
+async def test_gemini_vision_waits_and_retries_when_google_is_overloaded(
+    owner_keys, mock_http, chart, no_wait
+):
+    requests, respond_with = mock_http
+    overloaded = httpx.Response(503, json={"error": {"status": "UNAVAILABLE"}})
+    respond_with([overloaded, overloaded, httpx.Response(200, json=GEMINI_OK)])
+
+    element = await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x")
+
+    assert element is not None and element.text
+    assert len(requests) == 3 and no_wait == [2.0, 5.0]
+
+
+async def test_gemini_vision_gives_up_after_three_overloaded_replies(
+    owner_keys, mock_http, chart, no_wait
+):
+    requests, respond_with = mock_http
+    respond_with([httpx.Response(503, json={})] * 4)
+
+    assert await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x") is None
+    assert len(requests) == 3
+
+
+async def test_gemini_vision_does_not_retry_a_bad_request(owner_keys, mock_http, chart, no_wait):
+    requests, respond_with = mock_http
+    respond_with([httpx.Response(400, json={"error": {"status": "INVALID_ARGUMENT"}})] * 2)
+
+    assert await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x") is None
+    assert len(requests) == 1 and no_wait == []
+
+
+async def test_gemini_vision_does_not_pay_twice_for_a_recitation_refusal(
+    owner_keys, mock_http, chart
+):
+    requests, respond_with = mock_http
+    refused = {"candidates": [{"finishReason": "RECITATION"}]}
+    respond_with([httpx.Response(200, json=refused)] * 2)
+
+    assert await GeminiVisionDescriber(api_key=VISITOR_GOOGLE_KEY).describe(chart, "x") is None
+    assert len(requests) == 1
