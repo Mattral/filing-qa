@@ -77,6 +77,18 @@ def test_graph_remove_document_drops_its_chunks_relations_and_orphan_entities():
     assert graph.remove_document("doc-old", tenant_id="acme") == 0
 
 
+def test_graph_delete_leaves_entities_of_other_documents_alone():
+    graph = InMemoryGraphStore()
+    globex = _entity("globex", "other.pdf")
+    graph.add_entity(globex)  # known to the graph, but not from the deleted document
+    tesla = _entity("tesla", "acme.pdf")
+    graph.add_chunk_extraction(_chunk("Tesla", "doc-old", "c1"), [tesla], [], "acme")
+
+    graph.remove_document("doc-old", tenant_id="acme")
+
+    assert globex.id in graph._entities and tesla.id not in graph._entities
+
+
 def test_graph_keeps_identical_text_from_two_documents_apart():
     graph = InMemoryGraphStore()
     tesla = _entity("tesla", "acme.pdf")

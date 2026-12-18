@@ -142,11 +142,14 @@ class InMemoryGraphStore:
         if not keys:
             return 0
         dropped_relations = {id(r) for k in keys for r in self._chunk_relations.pop(k, [])}
+        touched: Set[str] = set()
         for key in keys:
             del self._chunks[key]
             for entity_id in self._chunk_entities.pop(key, set()):
                 self._entity_chunks[entity_id].discard(key)
-        orphans = {e for e, chunks in self._entity_chunks.items() if not chunks}
+                touched.add(entity_id)
+        # Only entities this document mentioned can become orphans.
+        orphans = {e for e in touched if not self._entity_chunks.get(e)}
         for entity_id in orphans:
             del self._entity_chunks[entity_id]
             entity = self._entities.pop(entity_id, None)
