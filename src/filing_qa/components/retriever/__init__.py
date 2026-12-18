@@ -178,6 +178,28 @@ class BM25Index:
             for chunk, tokens in tokenised:
                 partition.add(chunk, tokens)
 
+    def remove_document(self, document_id: str, tenant_id: Optional[str] = None) -> int:
+        """Drop one document's chunks from a tenant's partition; returns how many.
+
+        The partition is rebuilt from the remaining chunks so its term statistics
+        no longer count the removed text.
+        """
+        with self._lock:
+            key = _tenant_key(tenant_id)
+            partition = self._partitions.get(key)
+            if partition is None:
+                return 0
+            kept = [
+                c for c in partition.docs if (c.metadata or {}).get("document_id") != document_id
+            ]
+            removed = len(partition.docs) - len(kept)
+            if removed:
+                rebuilt = _BM25Partition()
+                for chunk in kept:
+                    rebuilt.add(chunk, self._tokenise(chunk.text))
+                self._partitions[key] = rebuilt
+            return removed
+
     def __len__(self) -> int:
         with self._lock:
             return sum(len(p.docs) for p in self._partitions.values())

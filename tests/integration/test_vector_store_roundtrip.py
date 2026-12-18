@@ -196,3 +196,88 @@ async def test_identical_text_in_two_documents_keeps_both_chunks(tmp_path, monke
     assert sorted(h.source_document for h in hits) == ["10k_2023.pdf", "10k_2024.pdf"]
     await store._get_async_client().close()
     reset_config()
+
+
+def _document(tenant: str, document_id: str, indices: list[int]) -> list[DocumentElement]:
+    return [
+        DocumentElement(
+            type="text",
+            text=CHUNKS[i][0],
+            source_document=SOURCE,
+            page_number=CHUNKS[i][1],
+            content_hash=f"hash-{i}",
+            tenant_id=tenant,
+            metadata={"document_id": document_id},
+        )
+        for i in indices
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend_env", [pytest.param("memory"), *BACKENDS], indirect=True)
+async def test_delete_document_removes_only_its_chunks_and_survives_reopen(backend_env):
+    provider = "qdrant" if backend_env == "qdrant-local" else backend_env
+    store = build_vector_store(provider)
+    for tenant in ("acme", "globex"):
+        await store.initialize(tenant_id=tenant)
+        # Two documents with the same file name; doc-old holds chunks 0 and 1.
+        await store.upsert(
+            _document(tenant, "doc-old", [0, 1]) + _document(tenant, "doc-new", [2]),
+            [_vec(0), _vec(1), _vec(2)],
+            tenant_id=tenant,
+        )
+
+    removed = await store.delete_document("doc-old", tenant_id="acme")
+
+    assert sorted(removed) == sorted([CHUNKS[0][0], CHUNKS[1][0]])
+    if provider != "memory":  # a new instance must see the delete too
+        store = build_vector_store(provider)
+        await store.initialize(tenant_id="acme")
+    left = await store.search(_vec(0), top_k=10, tenant_id="acme")
+    assert [c.chunk_id for c in left] == ["hash-2"]
+    other = await store.search(_vec(0), top_k=10, tenant_id="globex")
+    assert sorted(c.chunk_id for c in other) == ["hash-0", "hash-1", "hash-2"]
+    # Deleting again is not an error: there is nothing left to remove.
+    assert await store.delete_document("doc-old", tenant_id="acme") == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(importlib.util.find_spec("deeplake") is None, reason="deeplake not installed")
+async def test_deeplake_dataset_from_before_document_ids_gains_the_column(tmp_path, monkeypatch):
+    import deeplake
+    import numpy as np
+
+    path = tmp_path / "legacy"
+    legacy = deeplake.empty(str(path))
+    with legacy:
+        legacy.create_tensor("embedding", htype="embedding", dtype="float32")
+        for name in (
+            "text",
+            "source_document",
+            "page_number",
+            "element_type",
+            "content_hash",
+            "tenant_id",
+        ):
+            legacy.create_tensor(name, htype="text")
+        legacy.embedding.extend(np.array([_vec(0)], dtype="float32"))
+        for name, value in (
+            ("text", CHUNKS[0][0]),
+            ("source_document", SOURCE),
+            ("page_number", "4"),
+            ("element_type", "text"),
+            ("content_hash", "hash-0"),
+            ("tenant_id", ""),
+        ):
+            legacy[name].extend([value])
+    monkeypatch.setenv("VECTOR_STORE_CONFIG__PROVIDER", "deeplake")
+    monkeypatch.setenv("VECTOR_STORE_CONFIG__DATASET_PATH", str(path))
+    reset_config()
+
+    store = build_vector_store("deeplake")
+    await store.upsert(_document("default", "doc-new", [1]), [_vec(1)], tenant_id="default")
+    assert await store.delete_document("doc-new") == [CHUNKS[1][0]]
+
+    left = await store.search(_vec(0), top_k=5)
+    assert [c.chunk_id for c in left] == ["hash-0"]  # the old row is kept, with an empty ID
+    reset_config()

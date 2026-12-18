@@ -91,6 +91,8 @@ class InMemoryGraphStore:
         self._entity_chunks: Dict[str, Set[str]] = defaultdict(set)
         self._chunk_entities: Dict[str, Set[str]] = defaultdict(set)
         self._chunks: Dict[str, RetrievedChunk] = {}
+        # Chunk key -> relations extracted from that chunk (for deleting a document)
+        self._chunk_relations: Dict[str, List[Relation]] = defaultdict(list)
 
     # ── Building the graph ───────────────────────────────────────────────────
 
@@ -107,7 +109,7 @@ class InMemoryGraphStore:
 
     def link_chunk(self, entity_id: str, chunk: RetrievedChunk, tenant_id: str = "default") -> None:
         """Record that ``entity_id`` is mentioned in ``chunk``."""
-        key = f"{tenant_id}/{chunk.chunk_id or hash(chunk.text)}"
+        key = self._chunk_key(chunk, tenant_id)
         self._chunks.setdefault(key, chunk)
         self._entity_chunks[entity_id].add(key)
         self._chunk_entities[key].add(entity_id)
@@ -123,8 +125,51 @@ class InMemoryGraphStore:
         for entity in entities:
             self.add_entity(entity)
             self.link_chunk(entity.id, chunk, tenant_id)
+        key = self._chunk_key(chunk, tenant_id)
         for relation in relations:
             self.add_relation(relation)
+            self._chunk_relations[key].append(relation)
+
+    def remove_document(self, document_id: str, tenant_id: str = "default") -> int:
+        """Remove one document's chunks, the relations extracted from them, and any
+        entity no remaining chunk mentions. Returns the number of chunks removed."""
+        keys = [
+            k
+            for k, c in self._chunks.items()
+            if k.startswith(f"{tenant_id}/")
+            and (c.metadata or {}).get("document_id") == document_id
+        ]
+        if not keys:
+            return 0
+        dropped_relations = {id(r) for k in keys for r in self._chunk_relations.pop(k, [])}
+        for key in keys:
+            del self._chunks[key]
+            for entity_id in self._chunk_entities.pop(key, set()):
+                self._entity_chunks[entity_id].discard(key)
+        orphans = {e for e, chunks in self._entity_chunks.items() if not chunks}
+        for entity_id in orphans:
+            del self._entity_chunks[entity_id]
+            entity = self._entities.pop(entity_id, None)
+            if entity is not None and entity_id in self._tenant_index.get(entity.tenant_id, []):
+                self._tenant_index[entity.tenant_id].remove(entity_id)
+        self._relations = [
+            r
+            for r in self._relations
+            if id(r) not in dropped_relations
+            and r.subject_id not in orphans
+            and r.object_id not in orphans
+        ]
+        self._edges = defaultdict(set)
+        for r in self._relations:
+            self._edges[r.subject_id].add((r.predicate, r.object_id, True))
+            self._edges[r.object_id].add((r.predicate, r.subject_id, False))
+        return len(keys)
+
+    @staticmethod
+    def _chunk_key(chunk: RetrievedChunk, tenant_id: str) -> str:
+        # The document ID keeps identical text from two documents apart.
+        document_id = (chunk.metadata or {}).get("document_id", "")
+        return f"{tenant_id}/{document_id}/{chunk.chunk_id or hash(chunk.text)}"
 
     # ── Querying the graph ───────────────────────────────────────────────────
 

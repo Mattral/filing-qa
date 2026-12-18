@@ -92,9 +92,15 @@ class TestQdrantAdapterUnit:
             assert await adapter.search([0.1] * 384, top_k=5) == []
 
     @pytest.mark.asyncio
-    async def test_delete_does_not_raise_without_deps(self, adapter):
-        with patch.object(adapter, "_check_deps", return_value=False):
-            await adapter.delete(["id1"])
+    async def test_delete_raises_when_qdrant_fails(self, adapter):
+        # A delete that cannot reach the store must not look like a success.
+        client = AsyncMock()
+        client.collection_exists.side_effect = ConnectionError("qdrant down")
+        with (
+            patch.object(adapter, "_get_async_client", return_value=client),
+            pytest.raises(ConnectionError),
+        ):
+            await adapter.delete_document("doc-1", tenant_id="acme")
 
     @pytest.mark.asyncio
     async def test_upsert_calls_qdrant_client(self, adapter):

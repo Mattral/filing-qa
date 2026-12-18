@@ -150,6 +150,13 @@ class BaseEmbedder(abc.ABC):
 class BaseVectorStore(abc.ABC):
     """Persist and retrieve dense embeddings."""
 
+    async def forget(self, texts: List[str]) -> None:
+        """Remove any cached vectors of these texts (when a document is deleted).
+
+        Embedders without a cache have nothing to remove.
+        """
+        return None
+
     @abc.abstractmethod
     async def initialize(self, tenant_id: Optional[str] = None) -> None:
         """Initialize/connect to the vector store."""
@@ -177,12 +184,12 @@ class BaseVectorStore(abc.ABC):
         ...
 
     @abc.abstractmethod
-    async def delete(
-        self,
-        doc_ids: List[str],
-        tenant_id: Optional[str] = None,
-    ) -> None:
-        """Delete documents by ID (for GDPR/CCPA compliance)."""
+    async def delete_document(self, document_id: str, tenant_id: Optional[str] = None) -> List[str]:
+        """Remove every chunk of one document (``metadata["document_id"]``) for a tenant.
+
+        Returns the removed chunks' texts (empty if there were none, so a repeated
+        delete succeeds). Raises if the store could not complete the delete.
+        """
         ...
 
     @property

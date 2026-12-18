@@ -550,7 +550,7 @@ class RAGPipeline:
                 source_document=element.source_document,
                 page_number=element.page_number,
                 chunk_id=element.content_hash or _sha256(element.text)[:16],
-                metadata={"type": element.type},
+                metadata={"type": element.type, "document_id": element.metadata["document_id"]},
             )
             self._graph_store.add_chunk_extraction(chunk, entities, relations, tenant_id)
 
