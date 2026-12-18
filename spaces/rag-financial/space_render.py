@@ -6,6 +6,7 @@ passed through html.escape(); no Markdown or HTML from those sources is rendered
 
 from __future__ import annotations
 
+import re
 from html import escape
 from typing import List, Optional, Union
 
@@ -125,31 +126,44 @@ def trace(t: Trace) -> str:
     if read or t.search_query or t.filters:
         steps.append(("Question", f"Read {detail}."))
     if t.cached:
-        steps.append(("Cache", "A very similar question was answered earlier in this session; "
-                      "that answer was reused."))
-    else:
-        steps.append((
-            "Search",
-            f"{t.passages} passage{'s' if t.passages != 1 else ''} in {_ms(t.retrieval_ms)}: "
-            "meaning-based and keyword search, merged by rank.",
-        ))
-    if t.calculation is not None:
-        program = (
-            f'<pre class="fq-code">{escape(t.program)}</pre>' if t.program else ""
+        steps.append(
+            (
+                "Cache",
+                "A very similar question was answered earlier in this session; "
+                "that answer was reused.",
+            )
         )
-        steps.append((
-            "Calculation",
-            f"Exact result <b>{escape(t.calculation)}</b>, computed by running a short program "
-            "the model wrote over figures from the passages, in a checked calculator that "
-            f"allows only arithmetic and a few functions such as round and sum.{program}",
-        ))
+    else:
+        steps.append(
+            (
+                "Search",
+                f"{t.passages} passage{'s' if t.passages != 1 else ''} in {_ms(t.retrieval_ms)}: "
+                "meaning-based and keyword search, merged by rank.",
+            )
+        )
+    if t.calculation is not None:
+        program = f'<pre class="fq-code">{escape(t.program)}</pre>' if t.program else ""
+        # The arithmetic is exact; its inputs are not when they were read off a chart ("~").
+        approx = (
+            " (approximate: it uses figures read off a chart)" if "~" in (t.program or "") else ""
+        )
+        steps.append(
+            (
+                "Calculation",
+                f"Result <b>{escape(t.calculation)}</b>{approx}, computed by running a short program "
+                "the model wrote over figures from the passages, in a checked calculator that "
+                f"allows only arithmetic and a few functions such as round and sum.{program}",
+            )
+        )
     if t.no_model_reason is not None:
         steps.append(("Answer", f"No model was called: {escape(t.no_model_reason)}"))
-        steps.append((
-            "Quote",
-            "The sentence above was picked from the top passages because it shares the most "
-            "words with your question; figures rank a little higher. It is copied as it is.",
-        ))
+        steps.append(
+            (
+                "Quote",
+                "The sentence above was picked from the top passages because it shares the most "
+                "words with your question; figures rank a little higher. It is copied as it is.",
+            )
+        )
     elif not t.cached:
         tokens = ""
         if t.prompt_tokens or t.completion_tokens:
@@ -184,29 +198,44 @@ def _row(y: int, boxes) -> str:
             parts.append(
                 f'<path d="M{x - 26} {y + 23} h18" class="fq-d-line" marker-end="url(#fq-arrow)"/>'
             )
-        parts.append(_BOX.format(
-            x=x, y=y, w=w, cx=x + w / 2, ty=y + 20, sy=y + 36, title=title, sub=sub,
-            cls=" fq-d-accent" if accent else "",
-        ))
+        parts.append(
+            _BOX.format(
+                x=x,
+                y=y,
+                w=w,
+                cx=x + w / 2,
+                ty=y + 20,
+                sy=y + 36,
+                title=title,
+                sub=sub,
+                cls=" fq-d-accent" if accent else "",
+            )
+        )
         x += w + 30
     return "".join(parts)
 
 
 def how_it_works() -> str:
     """The pipeline as a small diagram; colors come from the page theme."""
-    ingest = _row(28, [
-        ("PDF", "up to 80 pages", 110, False),
-        ("Pages", "text per page", 120, False),
-        ("Passages", "searchable pieces", 140, False),
-        ("Index", "vectors + keywords", 150, True),
-    ])
-    ask = _row(120, [
-        ("Question", "injection check", 120, False),
-        ("Search", "meaning + keywords", 150, True),
-        ("Calculate", "for numeric questions", 160, False),
-        ("Answer", "your model, cited", 140, True),
-        ("Check", "numbers vs passages", 150, False),
-    ])
+    ingest = _row(
+        28,
+        [
+            ("PDF", "up to 80 pages", 110, False),
+            ("Pages", "text per page", 120, False),
+            ("Passages", "searchable pieces", 140, False),
+            ("Index", "vectors + keywords", 150, True),
+        ],
+    )
+    ask = _row(
+        120,
+        [
+            ("Question", "injection check", 120, False),
+            ("Search", "meaning + keywords", 150, True),
+            ("Calculate", "for numeric questions", 160, False),
+            ("Answer", "your model, cited", 140, True),
+            ("Check", "numbers vs passages", 150, False),
+        ],
+    )
     svg = (
         '<svg class="fq-diagram" viewBox="-4 0 880 176" role="img" '
         'aria-label="Indexing: PDF to pages to passages to index. Asking: question, search, '
@@ -225,6 +254,13 @@ def how_it_works() -> str:
         "billed to your own account. The calculator runs only checked arithmetic; "
         "text from documents is never run as code.</p></div>"
     )
+
+
+def _cited_chart_pages(result: Answer) -> List[int]:
+    """Pages the answer cites that have a chart description among its passages."""
+    cited = {int(n) for n in re.findall(r"\bPage\s+(\d+)", result.answer or "")}
+    charts = {s.page for s in result.sources if s.kind == "graph" and s.page}
+    return sorted(cited & charts)
 
 
 def answer(result: Answer) -> str:
@@ -259,6 +295,13 @@ def answer(result: Answer) -> str:
             parts.append(
                 '<div class="fq-check">Every number in the answer appears in the passages '
                 "below. This does not prove each number is used correctly.</div>"
+            )
+        chart_pages = _cited_chart_pages(result)
+        if chart_pages:
+            pages = ", ".join(f"p. {n}" for n in chart_pages)
+            parts.append(
+                f'<div class="fq-meta">Cites a chart description ({pages}): figures read '
+                "from a chart's bars or lines are approximate.</div>"
             )
         meta = []
         if result.billed_to:

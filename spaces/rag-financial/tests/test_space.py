@@ -854,3 +854,29 @@ def test_chart_descriptions_are_labelled_in_the_passages():
     )
     html = render.answer(backend.Answer(question="q", answer=None, sources=sources))
     assert "chart description · p. 23" in html and ">p. 5<" in html
+
+
+def _chart_answer(program):
+    return backend.Answer(
+        question="How many vehicles did Tesla deliver in Q4 2024?",
+        answer="About 0.50 million [Source: deck.pdf, Page 23].",
+        sources=[
+            backend.Source("deck.pdf", 23, 1.0, "Vehicle Deliveries, 4Q-2024: ~0.50", "graph"),
+            backend.Source("deck.pdf", 5, 0.5, "Total deliveries 384,122"),
+        ],
+        trace=backend.Trace(calculation="500,000", program=program),
+    )
+
+
+def test_an_answer_citing_a_chart_description_says_its_figures_are_approximate():
+    html = render.answer(_chart_answer('x = 0.50  # "4Q-2024: ~0.50"\nresult = x * 1_000_000'))
+    assert "Cites a chart description (p. 23)" in html
+    assert "approximate: it uses figures read off a chart" in html
+    assert "Exact result" not in html
+
+
+def test_no_chart_note_when_the_answer_cites_only_text_pages():
+    result = _chart_answer("result = 384122")
+    result.answer = "Total deliveries were 384,122 [Source: deck.pdf, Page 5]."
+    html = render.answer(result)
+    assert "Cites a chart description" not in html and "approximate" not in html
