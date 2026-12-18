@@ -328,6 +328,17 @@ of that run. The "How it works" section shows the whole flow:
        alt="Diagram: a PDF becomes pages, passages and an index; a question goes through an injection check, search, an optional calculation, the answer and a check of its numbers against the passages">
 </p>
 
+With your own key, "Read charts and tables" renders the pages that hold charts or ruled tables
+and has the model describe each one; the descriptions are indexed with the text. Below, a
+Tesla investor deck answered from a bar chart whose bars carry no value labels, so the
+description reads the bar against the axis ("~0.50" million) and the answer says
+"approximately":
+
+<p align="center">
+  <img src="docs/assets/space/filing-qa-chart-answer.png" width="524"
+       alt="The Space answering how many vehicles Tesla delivered in Q4 2024: approximately 0.50 million, citing page 23. The panel below shows the calculation over the chart description, which reads Vehicle Deliveries 4Q-2024 as ~0.50">
+</p>
+
 Its source is in [`spaces/rag-financial/`](spaces/rag-financial/). To run it locally:
 
 ```bash
