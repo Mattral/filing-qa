@@ -12,7 +12,7 @@ import math
 import re
 import threading
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import structlog
 
@@ -94,7 +94,7 @@ class _BM25Partition:
         self.doc_len: List[int] = []
         self.df: Dict[str, int] = defaultdict(int)
         self.total_len: int = 0
-        self.id_to_pos: Dict[str, int] = {}
+        self.id_to_pos: Dict[Tuple[Optional[str], str], int] = {}
 
     @property
     def avgdl(self) -> float:
@@ -106,7 +106,11 @@ class _BM25Partition:
         for t in tokens:
             freq[t] += 1
 
-        pos = self.id_to_pos.get(chunk.chunk_id) if chunk.chunk_id else None
+        # Same text in two documents is two entries: key by document and chunk.
+        key = (
+            ((chunk.metadata or {}).get("document_id"), chunk.chunk_id) if chunk.chunk_id else None
+        )
+        pos = self.id_to_pos.get(key) if key else None
         if pos is not None:
             # Upsert: retract the previous version's statistics before replacing it.
             for term in self.tf[pos]:
@@ -116,8 +120,8 @@ class _BM25Partition:
             self.total_len -= self.doc_len[pos]
             self.docs[pos], self.tf[pos], self.doc_len[pos] = chunk, dict(freq), len(tokens)
         else:
-            if chunk.chunk_id:
-                self.id_to_pos[chunk.chunk_id] = len(self.docs)
+            if key:
+                self.id_to_pos[key] = len(self.docs)
             self.docs.append(chunk)
             self.tf.append(dict(freq))
             self.doc_len.append(len(tokens))
@@ -173,6 +177,28 @@ class BM25Index:
             partition = self._partitions.setdefault(_tenant_key(tenant_id), _BM25Partition())
             for chunk, tokens in tokenised:
                 partition.add(chunk, tokens)
+
+    def remove_document(self, document_id: str, tenant_id: Optional[str] = None) -> int:
+        """Drop one document's chunks from a tenant's partition; returns how many.
+
+        The partition is rebuilt from the remaining chunks so its term statistics
+        no longer count the removed text.
+        """
+        with self._lock:
+            key = _tenant_key(tenant_id)
+            partition = self._partitions.get(key)
+            if partition is None:
+                return 0
+            kept = [
+                c for c in partition.docs if (c.metadata or {}).get("document_id") != document_id
+            ]
+            removed = len(partition.docs) - len(kept)
+            if removed:
+                rebuilt = _BM25Partition()
+                for chunk in kept:
+                    rebuilt.add(chunk, self._tokenise(chunk.text))
+                self._partitions[key] = rebuilt
+            return removed
 
     def __len__(self) -> int:
         with self._lock:

@@ -58,7 +58,7 @@ def _failing_pipeline():
             "ingest_failed",
         ),
         ("get", "/api/v1/documents", {}, 500, "document_list_failed"),
-        ("delete", "/api/v1/documents/file://a.pdf", {}, 500, "document_delete_failed"),
+        ("delete", "/api/v1/documents/3f2a9c", {}, 500, "document_delete_failed"),
         ("get", "/readyz", {}, 503, "health_check_failed"),
         ("get", "/api/v1/_boom", {}, 500, "internal_error"),
     ],

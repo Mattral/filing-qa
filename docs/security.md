@@ -6,6 +6,6 @@
 - **Guardrails**: Numeric grounding + prompt injection detection on every query
 - **Audit Trail**: Append-only JSONL with a SHA-256 hash per event, not chained
 - **Container**: Non-root user UID 1001, minimal runtime image
-- **GDPR/CCPA**: Soft-delete endpoint + deletion audit events
+- **Document delete**: `DELETE /api/v1/documents/{document_id}` removes a document from the vector store, keyword index, knowledge graph and caches; it reports `deleted` only when every step succeeded (details in SECURITY.md)
 
 See [SECURITY.md](../SECURITY.md) for the full policy.

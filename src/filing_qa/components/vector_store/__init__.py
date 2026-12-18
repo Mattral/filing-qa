@@ -6,6 +6,8 @@ All implement BaseVectorStore with multi-tenant namespace isolation.
 from __future__ import annotations
 
 import asyncio
+import os
+import shutil
 from typing import Any, Dict, List, Optional
 
 import structlog
@@ -13,7 +15,7 @@ import structlog
 from filing_qa.components.base import BaseVectorStore, DocumentElement, RetrievedChunk
 from filing_qa.components.vector_store._deps import require_package
 from filing_qa.config import get_config
-from filing_qa.utils.exceptions import ConfigurationError
+from filing_qa.utils.exceptions import ConfigurationError, VectorStorageError
 
 logger = structlog.get_logger(__name__)
 
@@ -32,6 +34,24 @@ def _text_cell(sample: Any) -> str:
     if isinstance(value, bytes):
         value = value.decode("utf-8")
     return "" if value is None else str(value)
+
+
+# Text tensors of a DeepLake dataset, besides the "embedding" tensor.
+_TEXT_TENSORS = (
+    "text",
+    "source_document",
+    "page_number",
+    "element_type",
+    "content_hash",
+    "tenant_id",
+    "document_id",
+)
+
+
+def _create_tensors(ds: Any) -> None:
+    ds.create_tensor("embedding", htype="embedding", dtype="float32")
+    for name in _TEXT_TENSORS:
+        ds.create_tensor(name, htype="text")
 
 
 class DeepLakeVectorStoreAdapter(BaseVectorStore):
@@ -78,13 +98,11 @@ class DeepLakeVectorStoreAdapter(BaseVectorStore):
             )
             with ds:
                 if "embedding" not in ds.tensors:
-                    ds.create_tensor("embedding", htype="embedding", dtype="float32")
-                    ds.create_tensor("text", htype="text")
-                    ds.create_tensor("source_document", htype="text")
-                    ds.create_tensor("page_number", htype="text")
-                    ds.create_tensor("element_type", htype="text")
-                    ds.create_tensor("content_hash", htype="text")
-                    ds.create_tensor("tenant_id", htype="text")
+                    _create_tensors(ds)
+                if "document_id" not in ds.tensors:
+                    # Datasets from before document IDs: existing rows get an empty ID.
+                    ds.create_tensor("document_id", htype="text")
+                    ds.document_id.extend([""] * len(ds.text))
 
                 ds.embedding.extend(np.array(embeddings, dtype="float32"))
                 ds.text.extend([e.text for e in elements])
@@ -93,6 +111,7 @@ class DeepLakeVectorStoreAdapter(BaseVectorStore):
                 ds.element_type.extend([e.type for e in elements])
                 ds.content_hash.extend([e.content_hash or "" for e in elements])
                 ds.tenant_id.extend([e.tenant_id or "" for e in elements])
+                ds.document_id.extend([(e.metadata or {}).get("document_id", "") for e in elements])
             logger.info("deeplake_upsert_complete", path=path, num_elements=len(elements))
         except Exception as exc:
             logger.error("deeplake_upsert_failed", error=str(exc))
@@ -146,13 +165,49 @@ class DeepLakeVectorStoreAdapter(BaseVectorStore):
             logger.error("deeplake_search_failed", error=str(exc))
             raise
 
-    async def delete(self, doc_ids: List[str], tenant_id: Optional[str] = None) -> None:
-        logger.info(
-            "deeplake_delete_requested",
-            doc_ids=doc_ids,
-            tenant_id=tenant_id,
-            note="DeepLake deletion requires full reindex; flagging for background job",
-        )
+    async def delete_document(self, document_id: str, tenant_id: Optional[str] = None) -> List[str]:
+        path = self._dataset_path(tenant_id)
+        return await asyncio.to_thread(self._delete_sync, document_id, path)
+
+    def _delete_sync(self, document_id: str, path: str) -> List[str]:
+        import deeplake
+        import numpy as np
+
+        if not deeplake.exists(path):
+            return []
+        ds = deeplake.load(path, read_only=True)
+        if "document_id" not in ds.tensors:
+            return []  # written before document IDs: nothing can match
+        ids = [_text_cell(ds.document_id[i]) for i in range(len(ds))]
+        removed_rows = {i for i, d in enumerate(ids) if d == document_id}
+        if not removed_rows:
+            return []
+        if "://" in path:
+            raise VectorStorageError(
+                "Deleting from a remote DeepLake dataset is not supported; use a local "
+                "dataset path, or Qdrant or pgvector.",
+            )
+        removed = [_text_cell(ds.text[i]) for i in sorted(removed_rows)]
+        kept = [i for i in range(len(ds)) if i not in removed_rows]
+        embeddings = ds.embedding.numpy()[kept] if kept else np.zeros((0, 0), "float32")
+        columns = {t: [_text_cell(ds[t][i]) for i in kept] for t in _TEXT_TENSORS}
+
+        # Write the remaining rows to a new dataset, then swap it in. Dataset.pop()
+        # fails in deeplake 3.9 on the embedding tensor's links, and a rewrite also
+        # leaves no copy of the removed rows in version history.
+        rewrite = f"{path}.rewrite"
+        shutil.rmtree(rewrite, ignore_errors=True)
+        new = deeplake.empty(rewrite, overwrite=True)
+        with new:
+            _create_tensors(new)
+            if kept:
+                new.embedding.extend(embeddings.astype("float32"))
+                for tensor, values in columns.items():
+                    new[tensor].extend(values)
+        shutil.rmtree(path)
+        os.replace(rewrite, path)
+        logger.info("deeplake_delete_complete", path=path, num_chunks=len(removed))
+        return removed
 
 
 class InMemoryVectorStore(BaseVectorStore):
@@ -210,11 +265,17 @@ class InMemoryVectorStore(BaseVectorStore):
             for s, e in scored[:top_k]
         ]
 
-    async def delete(self, doc_ids: List[str], tenant_id: Optional[str] = None) -> None:
+    async def delete_document(self, document_id: str, tenant_id: Optional[str] = None) -> List[str]:
         key = tenant_id or "default"
-        self._data[key] = [
-            item for item in self._data.get(key, []) if item["element"].content_hash not in doc_ids
-        ]
+        kept, removed = [], []
+        for item in self._data.get(key, []):
+            element = item["element"]
+            if (element.metadata or {}).get("document_id") == document_id:
+                removed.append(element.text)
+            else:
+                kept.append(item)
+        self._data[key] = kept
+        return removed
 
 
 def build_vector_store(provider: Optional[str] = None) -> BaseVectorStore:

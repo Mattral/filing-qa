@@ -32,9 +32,11 @@ def _point_id(elem: DocumentElement, index: int) -> str:
 
     A hash of the text alone made identical text in two places (repeated boilerplate,
     the same page in two filings) share one point, so the later upsert replaced the
-    earlier chunk.
+    earlier chunk. The document ID (not only the file name) keeps two versions of a
+    file apart, so deleting one leaves the other's points in place.
     """
-    key = f"{elem.source_document}|{elem.page_number}|{elem.content_hash or index}"
+    document = (elem.metadata or {}).get("document_id") or elem.source_document
+    key = f"{document}|{elem.page_number}|{elem.content_hash or index}"
     return str(uuid.uuid5(uuid.NAMESPACE_URL, key))
 
 
@@ -198,22 +200,34 @@ class QdrantAdapter(BaseVectorStore):
             for h in hits
         ]
 
-    async def delete(self, doc_ids: List[str], tenant_id: Optional[str] = None) -> None:
-        if not self._check_deps():
-            return
-        from qdrant_client.models import FieldCondition, Filter, MatchAny
+    async def delete_document(self, document_id: str, tenant_id: Optional[str] = None) -> List[str]:
+        from qdrant_client.models import FieldCondition, Filter, MatchValue
 
         client = self._get_async_client()
         collection = self._collection_name(tenant_id)
-        try:
-            await client.delete(
+        if not await client.collection_exists(collection):
+            return []
+        selector = Filter(
+            must=[FieldCondition(key="metadata.document_id", match=MatchValue(value=document_id))]
+        )
+        removed: List[str] = []
+        offset = None
+        while True:
+            points, offset = await client.scroll(
                 collection_name=collection,
-                points_selector=Filter(
-                    must=[FieldCondition(key="content_hash", match=MatchAny(any=doc_ids))]
-                ),
+                scroll_filter=selector,
+                limit=256,
+                offset=offset,
+                with_payload=["text"],
+                with_vectors=False,
             )
-        except Exception as exc:
-            logger.error("qdrant_delete_failed", error=str(exc))
+            removed.extend((p.payload or {}).get("text", "") for p in points)
+            if offset is None:
+                break
+        if removed:
+            await client.delete(collection_name=collection, points_selector=selector, wait=True)
+        logger.info("qdrant_delete_complete", collection=collection, num_chunks=len(removed))
+        return removed
 
     async def health_check(self) -> None:
         await self._get_async_client().get_collections()

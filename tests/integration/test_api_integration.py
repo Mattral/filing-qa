@@ -67,16 +67,16 @@ def mock_pipeline():
     pipeline.list_documents = AsyncMock(
         return_value=[
             {
-                "source_uri": "file://test.pdf",
+                "document_id": "3f2a9c",
                 "filename": "test.pdf",
-                "version": 1,
-                "content_hash": "abc123",
-                "is_deleted": False,
+                "status": "indexed",
+                "ingest_timestamp": "2026-12-18T00:00:00+00:00",
+                "page_count": 2,
             },
         ]
     )
     pipeline.delete_document = AsyncMock(
-        return_value={"status": "deleted", "source_uri": "file://test.pdf"}
+        return_value={"status": "deleted", "document_id": "3f2a9c"}
     )
     return pipeline
 
@@ -166,10 +166,29 @@ class TestDocumentsEndpoint:
         assert data["total"] == 1
 
     def test_delete_document(self, client):
-        resp = client.delete("/api/v1/documents/file%3A%2F%2Ftest.pdf")
+        resp = client.delete("/api/v1/documents/3f2a9c")
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "deleted"
+
+    @pytest.mark.parametrize(
+        "outcome, code",
+        [
+            ({"status": "not_found", "document_id": "x"}, 404),
+            (
+                {
+                    "status": "deletion_incomplete",
+                    "document_id": "x",
+                    "failed_steps": ["vector_store"],
+                },
+                500,
+            ),
+        ],
+    )
+    def test_delete_outcomes_have_their_own_http_status(self, client, mock_pipeline, outcome, code):
+        mock_pipeline.delete_document.return_value = outcome
+        resp = client.delete("/api/v1/documents/x")
+        assert resp.status_code == code and resp.json() == outcome
 
 
 class TestFeedbackEndpoint:

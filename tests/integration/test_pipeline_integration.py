@@ -11,6 +11,14 @@ from filing_qa.components.vector_store import InMemoryVectorStore
 from filing_qa.pipeline import RAGPipeline
 
 
+@pytest.fixture(autouse=True)
+def _pdf_files(tmp_path, monkeypatch):
+    """Ingest reads each file to derive its document ID, so the named files must exist."""
+    monkeypatch.chdir(tmp_path)
+    for name in ["test.pdf", "report.pdf"]:
+        (tmp_path / name).write_bytes(b"%PDF-1.4 " + name.encode())
+
+
 @pytest.fixture
 def mock_embedder():
     embedder = MagicMock()

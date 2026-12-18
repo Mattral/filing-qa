@@ -22,10 +22,11 @@ from filing_qa.components.base import GeneratedAnswer, RetrievedChunk
 from filing_qa.components.guardrails import FinancialGuardrails, PIIRedactor
 from filing_qa.components.query_analyzer import QueryAnalyzer
 from filing_qa.components.query_analyzer import QueryIntent as QueryIntent
-from filing_qa.components.version_manager import DocumentVersionManager
+from filing_qa.components.version_manager import DocumentVersionManager, file_document_id
 from filing_qa.config import get_config
 from filing_qa.utils.audit import AuditLogger
 from filing_qa.utils.cost_tracker import get_cost_tracker
+from filing_qa.utils.exceptions import IngestionError
 from filing_qa.utils.logger import get_logger, setup_logging
 from filing_qa.utils.semantic_cache import build_semantic_cache
 from filing_qa.utils.telemetry import (
@@ -41,6 +42,39 @@ logger = get_logger(__name__)
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+async def _forget(embedder: Any, text_hashes: set) -> bool:
+    await embedder.forget(sorted(text_hashes))
+    return True
+
+
+def _document_entries(
+    file_paths: List[str], document_ids: Dict[str, str], skipped: List[str]
+) -> List[Dict[str, Any]]:
+    """Per file: its document ID, and whether it was indexed now or already."""
+    return [
+        {
+            "filename": Path(fp).name,
+            "document_id": document_ids[Path(fp).name],
+            "status": "unchanged" if fp in skipped else "indexed",
+        }
+        for fp in file_paths
+    ]
+
+
+def _with_document_id(element: Any, document_ids: Dict[str, str]) -> Any:
+    """The element with its document's ID in ``metadata["document_id"]``."""
+    document_id = document_ids.get(element.source_document)
+    if document_id is None:
+        # A chunk without an ID could never be deleted by ID: refuse to index it.
+        raise IngestionError(
+            f"A chunk names a document that was not ingested: {element.source_document!r}",
+            document=element.source_document,
+        )
+    return element.model_copy(
+        update={"metadata": {**(element.metadata or {}), "document_id": document_id}}
+    )
 
 
 def _element_to_chunk(element: Any, tenant_id: str) -> RetrievedChunk:
@@ -361,22 +395,29 @@ class RAGPipeline:
         async with async_trace_span(
             "ingest_pipeline", {"tenant_id": tenant_id, "num_files": len(file_paths)}
         ):
-            # Delta detection — skip unchanged documents
+            # Document IDs come from each file's full contents. A file already indexed
+            # for this tenant is skipped (same bytes, wherever it was uploaded from).
+            document_ids: Dict[str, str] = {}  # file name -> document ID
             to_process, skipped = [], []
             for fp in file_paths:
-                try:
-                    content_preview = Path(fp).read_bytes()[:4096].decode(errors="ignore")
-                    if skip_unchanged and not self._version_manager.needs_reindex(
-                        fp, content_preview, tenant_id
-                    ):
-                        skipped.append(fp)
-                        logger.info(
-                            "ingest_skipped_unchanged", file=Path(fp).name, tenant_id=tenant_id
-                        )
-                        continue
-                    to_process.append(fp)
-                except Exception:
-                    to_process.append(fp)
+                name, document_id = Path(fp).name, file_document_id(fp)
+                if document_ids.get(name, document_id) != document_id:
+                    raise IngestionError(
+                        f"Two different files named {name!r} in one ingest call; "
+                        "ingest them separately.",
+                        document=name,
+                    )
+                document_ids[name] = document_id
+                if skip_unchanged and self._version_manager.is_indexed(document_id, tenant_id):
+                    skipped.append(fp)
+                    logger.info(
+                        "ingest_skipped_unchanged",
+                        file=name,
+                        document_id=document_id,
+                        tenant_id=tenant_id,
+                    )
+                    continue
+                to_process.append(fp)
 
             if not to_process:
                 return {
@@ -385,6 +426,7 @@ class RAGPipeline:
                     "num_files": 0,
                     "num_chunks": 0,
                     "skipped": len(skipped),
+                    "documents": _document_entries(file_paths, document_ids, skipped),
                     "latency_s": round(time.perf_counter() - start, 2),
                 }
 
@@ -431,6 +473,9 @@ class RAGPipeline:
                             num_graph_elements=len(vision_elements),
                         )
 
+            # Every chunk carries its document's ID, which is what deletes go by.
+            all_elements = [_with_document_id(e, document_ids) for e in all_elements]
+
             # Embed + store
             if self._embedder and self._vector_store and all_elements:
                 texts = [e.text for e in all_elements]
@@ -450,18 +495,15 @@ class RAGPipeline:
 
             # Version registration + audit
             for fp in to_process:
-                try:
-                    content_preview = Path(fp).read_bytes()[:4096].decode(errors="ignore")
-                    self._version_manager.register(
-                        fp,
-                        content_preview,
-                        tenant_id,
-                        page_count=sum(
-                            1 for e in all_elements if e.source_document == Path(fp).name
-                        ),
-                    )
-                except Exception:
-                    pass
+                name = Path(fp).name
+                self._version_manager.register(
+                    document_ids[name],
+                    name,
+                    tenant_id,
+                    page_count=len(
+                        {e.page_number for e in all_elements if e.source_document == name}
+                    ),
+                )
                 self._audit.log_ingest(
                     tenant_id=tenant_id,
                     source_doc=Path(fp).name,
@@ -488,6 +530,7 @@ class RAGPipeline:
                 "num_images": num_images,
                 "num_image_descriptions": num_image_descriptions,
                 "skipped": len(skipped),
+                "documents": _document_entries(file_paths, document_ids, skipped),
                 "latency_s": round(latency_s, 2),
                 "parsers": parsers_used,
                 **({"knowledge_graph": graph_stats} if graph_stats else {}),
@@ -512,7 +555,7 @@ class RAGPipeline:
                 source_document=element.source_document,
                 page_number=element.page_number,
                 chunk_id=element.content_hash or _sha256(element.text)[:16],
-                metadata={"type": element.type},
+                metadata={"type": element.type, "document_id": element.metadata["document_id"]},
             )
             self._graph_store.add_chunk_extraction(chunk, entities, relations, tenant_id)
 
@@ -981,31 +1024,114 @@ class RAGPipeline:
     # ── DOCUMENT MANAGEMENT ───────────────────────────────────────────────────
 
     async def list_documents(self, tenant_id: Optional[str] = None) -> List[Dict[str, Any]]:
-        """List all ingested documents and their version info for a tenant."""
+        """Every document registered for a tenant, with its ID and status."""
         tenant_id = tenant_id or self._config.multi_tenancy_config.default_tenant
-        docs = self._version_manager.get_all_docs(tenant_id)
         return [
             {
-                "source_uri": d.source_uri,
-                "filename": Path(d.source_uri).name,
-                "version": d.version,
-                "content_hash": d.content_hash,
+                "document_id": d.document_id,
+                "filename": d.filename,
+                "status": d.status,
                 "ingest_timestamp": d.ingest_timestamp,
                 "page_count": d.page_count,
-                "is_deleted": d.is_deleted,
             }
-            for d in docs
+            for d in self._version_manager.get_all_docs(tenant_id)
         ]
 
     async def delete_document(
-        self, source_uri: str, tenant_id: Optional[str] = None
+        self, document_id: str, tenant_id: Optional[str] = None
     ) -> Dict[str, Any]:
-        """GDPR/CCPA soft-delete a document."""
+        """Hard-delete one document of a tenant from every store that holds it.
+
+        Steps: vector store, keyword index, knowledge graph, the tenant's cached
+        answers (they may quote the document), cached embeddings of its chunks.
+        Status goes ``deleting`` -> ``deleted``, or ``deletion_incomplete`` with the
+        failed steps if any step raised; a retry runs every step again (each is a
+        no-op once done). The registry record and the audit log entry remain; they
+        hold the document ID and file name, no document text.
+        """
         tenant_id = tenant_id or self._config.multi_tenancy_config.default_tenant
-        found = self._version_manager.soft_delete(source_uri, tenant_id)
-        if found:
-            self._audit.log_deletion(tenant_id, source_uri, reason="user_request")
-        return {"status": "deleted" if found else "not_found", "source_uri": source_uri}
+        registry = self._version_manager
+        record = registry.get(document_id, tenant_id)
+        if record is None:
+            # Unregistered (e.g. a lost registry): still remove whatever matches.
+            registry.register(document_id, "", tenant_id)
+            record = registry.get(document_id, tenant_id)
+            unregistered = True
+        else:
+            unregistered = False
+        pending = set(record.pending_text_hashes)
+        registry.set_status(document_id, tenant_id, "deleting")
+
+        failed: List[str] = []
+        removed_anything = False
+
+        async def step(name: str, action) -> Any:
+            nonlocal removed_anything
+            try:
+                result = await action()
+            except Exception as exc:
+                failed.append(name)
+                logger.error(
+                    "document_delete_step_failed",
+                    step=name,
+                    document_id=document_id,
+                    tenant_id=tenant_id,
+                    error_type=type(exc).__name__,
+                )
+                return None
+            if result:
+                removed_anything = True
+            return result
+
+        if self._vector_store is not None:
+            texts = await step(
+                "vector_store",
+                lambda: self._vector_store.delete_document(document_id, tenant_id=tenant_id),
+            )
+            if texts:
+                pending |= {hashlib.sha256(t.encode()).hexdigest() for t in texts}
+                # Saved before the cache step, so a retry can still find the vectors.
+                registry.set_status(
+                    document_id, tenant_id, "deleting", pending_text_hashes=sorted(pending)
+                )
+        if self._bm25_index is not None:
+            await step(
+                "keyword_index",
+                lambda: asyncio.to_thread(self._bm25_index.remove_document, document_id, tenant_id),
+            )
+        if self._graph_store is not None:
+            await step(
+                "knowledge_graph",
+                lambda: asyncio.to_thread(
+                    self._graph_store.remove_document, document_id, tenant_id
+                ),
+            )
+        if self._semantic_cache:
+            await step("answer_cache", lambda: self._semantic_cache.purge_tenant(tenant_id))
+        if self._embedder is not None and pending:
+            done = await step("embedding_cache", lambda: _forget(self._embedder, pending))
+            if done:
+                pending = set()
+
+        if unregistered and not removed_anything and not failed:
+            registry.forget(document_id, tenant_id)
+            return {"status": "not_found", "document_id": document_id}
+        if failed:
+            registry.set_status(
+                document_id,
+                tenant_id,
+                "deletion_incomplete",
+                failed_steps=failed,
+                pending_text_hashes=sorted(pending),
+            )
+            return {
+                "status": "deletion_incomplete",
+                "document_id": document_id,
+                "failed_steps": failed,
+            }
+        registry.set_status(document_id, tenant_id, "deleted", pending_text_hashes=[])
+        self._audit.log_deletion(tenant_id, document_id, reason="user_request")
+        return {"status": "deleted", "document_id": document_id}
 
     # ── HEALTH ────────────────────────────────────────────────────────────────
 

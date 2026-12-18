@@ -372,7 +372,7 @@ src/filing_qa/
 │   ├── pot_executor.py     Program-of-Thought sandboxed calculator
 │   ├── layout_parser.py    Table-caption pairing, semantic chunking
 │   ├── query_analyzer.py   Intent classification, entity extraction
-│   ├── version_manager.py  Delta detection, point-in-time retrieval
+│   ├── version_manager.py  Document registry: IDs from file contents, status
 │   └── connectors/         S3, Azure Blob, GCS
 ├── config.py     Pydantic v2 BaseSettings, 12 nested sub-configs
 ├── pipeline/     RAGPipeline orchestrator (dependency injection)

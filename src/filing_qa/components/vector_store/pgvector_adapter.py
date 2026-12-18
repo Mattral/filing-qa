@@ -165,18 +165,16 @@ class PGVectorAdapter(BaseVectorStore):
             logger.error("pgvector_search_failed", error=str(exc))
             raise
 
-    async def delete(self, doc_ids: List[str], tenant_id: Optional[str] = None) -> None:
+    async def delete_document(self, document_id: str, tenant_id: Optional[str] = None) -> List[str]:
         if not self._pool:
-            return
+            raise RuntimeError("pgvector store used before initialize()")
         tid = tenant_id or "default"
-        try:
-            async with self._pool.acquire() as conn:
-                await conn.execute(
-                    f"DELETE FROM rag_chunks_{self._table} "
-                    f"WHERE tenant_id = $1 AND chunk_id = ANY($2::text[])",
-                    tid,
-                    doc_ids,
-                )
-            logger.info("pgvector_delete_complete", doc_ids=doc_ids, tenant_id=tid)
-        except Exception as exc:
-            logger.error("pgvector_delete_failed", error=str(exc))
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                f"DELETE FROM rag_chunks_{self._table} "
+                "WHERE tenant_id = $1 AND metadata->>'document_id' = $2 RETURNING text",
+                tid,
+                document_id,
+            )
+        logger.info("pgvector_delete_complete", tenant_id=tid, num_chunks=len(rows))
+        return [r["text"] for r in rows]

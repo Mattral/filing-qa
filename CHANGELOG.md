@@ -6,6 +6,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Document IDs: each ingested file gets `document_id`, a SHA-256 of its contents, stored as
+  `metadata.document_id` on every chunk. Ingest results list the files with their IDs, and
+  `GET /api/v1/documents` lists them with a status.
+- Hard delete: `DELETE /api/v1/documents/{document_id}` removes a document for the caller's
+  tenant from the vector store, BM25 index, knowledge graph, the tenant's cached answers and
+  the cached embeddings of its chunks. It answers `deleted` (200) only when every step
+  succeeded, `deletion_incomplete` (500, with `failed_steps`; retry the request) otherwise,
+  and `not_found` (404). See SECURITY.md for what remains.
 - `RAGPipeline.retrieve()` results carry `kind` ("text", "table" or "graph" for an image or chart
   description), so a caller can label chart descriptions.
 - `VISION_CONFIG__PAGE_IMAGES`: render pages that contain many vector drawings (charts,
@@ -63,6 +71,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   and a vector store round-trip job.
 
 ### Fixed
+- Deleting a document deleted nothing: the endpoint set a flag in the version registry and
+  answered "deleted", while the chunks stayed searchable. DeepLake's delete only logged the
+  request; Qdrant's and pgvector's logged errors instead of raising them.
+- "Unchanged" documents were detected from the first 4 KB of the file only, under a key from
+  the file path (a new temp path for every API upload). Detection now uses the full contents.
+- Identical text in two documents of one tenant shared one BM25 entry, and two versions of a
+  file shared Qdrant points; both are now kept apart by document ID.
 - Gemini vision: a temporary server error (HTTP 500, 502, 503 or 504, such as "model
   overloaded") skipped the page at once. It is now retried twice, after 2 s and 5 s. Failures
   are logged with their HTTP status and the image's file name. A reply Google withholds on
@@ -142,6 +157,17 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Restored `tests/unit/test_cli.py`, which a lint commit had truncated into a syntax error;
   tests no longer read a developer's local `.env`
 ### Changed (may need action)
+- `DELETE /api/v1/documents/{document_id}` takes the ID returned by ingest, not a file path,
+  and returns 404 or 500 for an unknown document or an incomplete delete.
+- `BaseVectorStore.delete(doc_ids)` is replaced by `delete_document(document_id, tenant_id)`,
+  which returns the removed texts and raises on failure.
+- `DocumentVersionManager` is now a registry keyed by tenant and document ID (`register`,
+  `get`, `is_indexed`, `set_status`, `get_all_docs`); the per-path version history and
+  `soft_delete` are gone. Entries in the old format are left in the file and ignored. A
+  corrupt registry file now raises instead of starting empty.
+- Data ingested before this release has no document ID and cannot be deleted by ID.
+  Re-ingest it into a new collection (Qdrant point IDs now include the document ID, so
+  re-ingesting into the old collection would leave the old points beside the new ones).
 - Redaction of ingested document text is now off by default
   (`SECURITY_CONFIG__ENABLE_PII_REDACTION` and `SECURITY_CONFIG__ENABLE_FINANCIAL_REDACTION`).
   It replaced revenue figures (any 8 to 17 digits), nine-character words such as `QUARTERLY` and

@@ -29,6 +29,8 @@ from typing import Any, Dict, List, Optional
 
 import structlog
 
+from filing_qa.utils.exceptions import CacheError
+
 logger = structlog.get_logger(__name__)
 
 
@@ -180,6 +182,21 @@ class SemanticQueryCache:
                 logger.warning("semantic_cache_invalidate_failed", error=str(exc))
         self._memory_store.pop(tenant_id, None)
         logger.info("semantic_cache_invalidated", tenant_id=tenant_id)
+
+    async def purge_tenant(self, tenant_id: str) -> None:
+        """Remove every cached answer of a tenant, or raise.
+
+        For deleting a document: cached answers may quote it, and entries do not
+        record which documents they used, so the whole tenant's cache goes. Unlike
+        ``invalidate_tenant``, a Redis failure is raised, not logged.
+        """
+        self._memory_store.pop(tenant_id, None)
+        if self._url:
+            client = self._get_client()
+            if client is None:
+                raise CacheError("Semantic cache Redis client unavailable; cache not cleared")
+            await client.delete(self._redis_key(tenant_id))
+        logger.info("semantic_cache_purged", tenant_id=tenant_id)
 
     async def stats(self, tenant_id: str = "default") -> Dict[str, Any]:
         entries = await self._load_entries(tenant_id)

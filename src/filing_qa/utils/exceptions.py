@@ -49,6 +49,19 @@ class RAGError(Exception):
 # ── Ingestion ─────────────────────────────────────────────────────────────────
 
 
+class IngestionError(RAGError):
+    """A document could not be indexed as given (e.g. ambiguous file names)."""
+
+    http_status = 422
+    default_code = "INGESTION_ERROR"
+
+    def __init__(self, message: str, document: Optional[str] = None, **kwargs: Any) -> None:
+        details = kwargs.pop("details", {})
+        if document:
+            details["document"] = document
+        super().__init__(message, details=details, **kwargs)
+
+
 class PDFParsingError(RAGError):
     http_status = 422
     default_code = "PDF_PARSING_ERROR"
