@@ -63,6 +63,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   and a vector store round-trip job.
 
 ### Fixed
+- Chart descriptions: the vision prompt asked for "exact numbers", so a model could report a
+  figure it remembered for a bar with no data label (0.496M deliveries for a bar reaching 0.5).
+  It now describes only what the image shows, copies printed values exactly, and marks values
+  read off the axis with "~" at the precision the gridlines allow. The answer prompt calls such
+  figures approximate.
 - Gemini vision: on thinking models (such as `gemini-flash-latest`) the hidden reasoning and the
   description share `maxOutputTokens`, so descriptions could be cut short. The limit now has
   room for both (`VISION_CONFIG__THINKING_HEADROOM_TOKENS`, 4096). The request no longer sets
