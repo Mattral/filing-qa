@@ -31,6 +31,12 @@ logger = structlog.get_logger(__name__)
 
 # Calls per image when Gemini replies with no text (one retry).
 _ATTEMPTS = 2
+# Google's temporary errors (e.g. 503 "model overloaded"): wait, then try again.
+_TEMPORARY_STATUSES = frozenset({500, 502, 503, 504})
+_SERVER_ERROR_WAITS_S = (2.0, 5.0)
+# Finish reasons where Google withholds the text on purpose (e.g. RECITATION: output too
+# close to text it has seen). Not retried.
+_REFUSALS = frozenset({"RECITATION", "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"})
 
 # Estimated USD per 1M tokens, for cost tracking only; unlisted models use a default.
 _GEMINI_PRICING = {
@@ -118,7 +124,7 @@ class GeminiVisionDescriber(BaseVisionDescriber):
             # thinking models; ask once more before giving up on the image.
             async with httpx.AsyncClient(timeout=self._timeout) as client:
                 for attempt in range(1, _ATTEMPTS + 1):
-                    resp = await client.post(url, json=payload, headers={"x-goog-api-key": api_key})
+                    resp = await self._post(client, url, payload, api_key, image_path)
                     raise_for_gemini_status(resp)
                     data = resp.json()
                     candidate = (data.get("candidates") or [{}])[0]
@@ -138,6 +144,8 @@ class GeminiVisionDescriber(BaseVisionDescriber):
                         thoughts_tokens=usage.get("thoughtsTokenCount", 0),
                         output_tokens=usage.get("candidatesTokenCount", 0),
                     )
+                    if candidate.get("finishReason") in _REFUSALS:
+                        return None  # asking again gets the same refusal, and is billed
                 else:
                     return None
 
@@ -194,8 +202,32 @@ class GeminiVisionDescriber(BaseVisionDescriber):
             # Every other image would fail the same way: tell the caller.
             raise
         except Exception as exc:
-            logger.error("gemini_vision_failed", image=image_path, error_type=type(exc).__name__)
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            logger.error(
+                "gemini_vision_failed",
+                image=Path(image_path).name,
+                error_type=type(exc).__name__,
+                status=status,
+            )
             return None
+
+    async def _post(
+        self, client: httpx.AsyncClient, url: str, payload: dict, api_key: str, image_path: str
+    ) -> httpx.Response:
+        """POST, waiting and trying again while Google reports a temporary server error."""
+        for attempt, wait in enumerate((*_SERVER_ERROR_WAITS_S, None), start=1):
+            resp = await client.post(url, json=payload, headers={"x-goog-api-key": api_key})
+            if resp.status_code not in _TEMPORARY_STATUSES or wait is None:
+                return resp
+            logger.warning(
+                "gemini_vision_retry",
+                image=Path(image_path).name,
+                status=resp.status_code,
+                attempt=attempt,
+                wait_s=wait,
+            )
+            await asyncio.sleep(wait)
+        return resp
 
     async def describe_batch(
         self, image_paths: List[str], source_document: str, tenant_id: Optional[str] = None

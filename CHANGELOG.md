@@ -63,6 +63,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   and a vector store round-trip job.
 
 ### Fixed
+- Gemini vision: a temporary server error (HTTP 500, 502, 503 or 504, such as "model
+  overloaded") skipped the page at once. It is now retried twice, after 2 s and 5 s. Failures
+  are logged with their HTTP status and the image's file name. A reply Google withholds on
+  purpose (finish reason RECITATION or SAFETY) is no longer asked again, since a repeat gets
+  the same refusal and is billed.
 - Chart descriptions: the vision prompt asked for "exact numbers", so a model could report a
   figure it remembered for a bar with no data label (0.496M deliveries for a bar reaching 0.5).
   It now describes only what the image shows, copies printed values exactly, and marks values
