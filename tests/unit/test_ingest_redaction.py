@@ -16,6 +16,15 @@ from filing_qa.components.guardrails import PIIRedactor
 from filing_qa.config import get_config, reset_config
 from filing_qa.utils.exceptions import ConfigurationError
 
+
+@pytest.fixture(autouse=True)
+def _pdf_files(tmp_path, monkeypatch):
+    """Ingest reads each file to derive its document ID, so the named files must exist."""
+    monkeypatch.chdir(tmp_path)
+    for name in ["filing.pdf"]:
+        (tmp_path / name).write_bytes(b"%PDF-1.4 " + name.encode())
+
+
 FILING_TEXT = "Revenue was 96773000000 in QUARTERLY results. Elon Musk, CEO, signed the report."
 
 
@@ -47,7 +56,7 @@ async def test_filing_text_survives_ingest_with_defaults(monkeypatch):
     store = MagicMock()
     store.upsert = AsyncMock()
     version_manager = MagicMock()
-    version_manager.needs_reindex = MagicMock(return_value=True)
+    version_manager.is_indexed = MagicMock(return_value=False)
 
     pipeline = RAGPipeline(
         parser=parser, embedder=embedder, vector_store=store, version_manager=version_manager

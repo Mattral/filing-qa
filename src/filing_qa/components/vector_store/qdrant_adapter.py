@@ -32,9 +32,11 @@ def _point_id(elem: DocumentElement, index: int) -> str:
 
     A hash of the text alone made identical text in two places (repeated boilerplate,
     the same page in two filings) share one point, so the later upsert replaced the
-    earlier chunk.
+    earlier chunk. The document ID (not only the file name) keeps two versions of a
+    file apart, so deleting one leaves the other's points in place.
     """
-    key = f"{elem.source_document}|{elem.page_number}|{elem.content_hash or index}"
+    document = (elem.metadata or {}).get("document_id") or elem.source_document
+    key = f"{document}|{elem.page_number}|{elem.content_hash or index}"
     return str(uuid.uuid5(uuid.NAMESPACE_URL, key))
 
 

@@ -135,7 +135,7 @@ async def test_ingest_result_names_the_parser_per_document(fake_unstructured, pa
     store = MagicMock()
     store.upsert = AsyncMock()
     version_manager = MagicMock()
-    version_manager.needs_reindex = MagicMock(return_value=True)
+    version_manager.is_indexed = MagicMock(return_value=False)
     pipeline = RAGPipeline(
         parser=parser, embedder=embedder, vector_store=store, version_manager=version_manager
     )

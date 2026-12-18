@@ -163,6 +163,7 @@ async def test_query_only_startup_does_not_need_the_parser(monkeypatch, tmp_path
     fake_parser = MagicMock()
     fake_parser.parse_batch = AsyncMock(return_value=[])
     with patch.object(pipeline, "_parser_factory", return_value=fake_parser) as factory:
+        (tmp_path / "b.pdf").write_bytes(b"%PDF-1.4 b")
         await pipeline.ingest([str(tmp_path / "b.pdf")], tenant_id="t", process_vision=False)
     factory.assert_called_once()
     fake_parser.parse_batch.assert_awaited_once()

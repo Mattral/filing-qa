@@ -12,7 +12,7 @@ import math
 import re
 import threading
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import structlog
 
@@ -94,7 +94,7 @@ class _BM25Partition:
         self.doc_len: List[int] = []
         self.df: Dict[str, int] = defaultdict(int)
         self.total_len: int = 0
-        self.id_to_pos: Dict[str, int] = {}
+        self.id_to_pos: Dict[Tuple[Optional[str], str], int] = {}
 
     @property
     def avgdl(self) -> float:
@@ -106,7 +106,11 @@ class _BM25Partition:
         for t in tokens:
             freq[t] += 1
 
-        pos = self.id_to_pos.get(chunk.chunk_id) if chunk.chunk_id else None
+        # Same text in two documents is two entries: key by document and chunk.
+        key = (
+            ((chunk.metadata or {}).get("document_id"), chunk.chunk_id) if chunk.chunk_id else None
+        )
+        pos = self.id_to_pos.get(key) if key else None
         if pos is not None:
             # Upsert: retract the previous version's statistics before replacing it.
             for term in self.tf[pos]:
@@ -116,8 +120,8 @@ class _BM25Partition:
             self.total_len -= self.doc_len[pos]
             self.docs[pos], self.tf[pos], self.doc_len[pos] = chunk, dict(freq), len(tokens)
         else:
-            if chunk.chunk_id:
-                self.id_to_pos[chunk.chunk_id] = len(self.docs)
+            if key:
+                self.id_to_pos[key] = len(self.docs)
             self.docs.append(chunk)
             self.tf.append(dict(freq))
             self.doc_len.append(len(tokens))
