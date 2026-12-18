@@ -59,6 +59,26 @@ We will acknowledge receipt within **48 hours** and provide a resolution timelin
 - Multi-stage build minimizes attack surface (no build tools in runtime image).
 - Trivy vulnerability scanning runs on every CI build.
 
-### Data Deletion (GDPR/CCPA)
-- The `DELETE /api/v1/documents/{doc_id}` endpoint triggers vector store deletion.
-- All deletion events are logged to the audit trail with tenant ID and reason.
+### Deleting a document
+- Ingest returns a `document_id` for each file: a SHA-256 of the file's contents. Every chunk
+  stored for the file carries it. `GET /api/v1/documents` lists a tenant's documents with
+  their IDs and status.
+- `DELETE /api/v1/documents/{document_id}` removes the document for the caller's tenant (the
+  tenant comes from the API key) from: the vector store (Qdrant, pgvector, a local DeepLake
+  dataset, or the in-memory store), the keyword (BM25) index, the knowledge graph (its
+  chunks, the relations taken from them, and entities no other chunk mentions), all cached
+  answers of that tenant (they may quote the document and do not record their sources), and
+  the cached embeddings of its chunks.
+- The response is `deleted` (200) only when every one of those steps succeeded. If any step
+  fails, the response is `deletion_incomplete` (500) with the failed steps, and the same
+  request can be retried; steps already done are no-ops. An unknown ID gives `not_found`
+  (404). Remote (`hub://`) DeepLake datasets cannot be deleted from and report incomplete.
+- What remains: the registry record (document ID, file name, timestamps, status) and an
+  audit log entry with the tenant ID, document ID and reason. Neither holds document text.
+  While a delete is incomplete, the record also holds SHA-256 hashes of the removed chunk
+  texts, to finish clearing cached embeddings on retry.
+- Uploaded files are not kept: the API writes each upload to a temporary folder that is
+  removed when ingest ends.
+- Not covered: copies outside this service (backups or snapshots of the vector database,
+  Redis persistence files, logs or traces sent to an observability backend). Data ingested before document IDs existed has no
+  ID and cannot be deleted by ID; re-ingest it into a new collection.

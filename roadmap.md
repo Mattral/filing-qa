@@ -74,7 +74,7 @@
 - [x] API-key authentication. Keys are compared as SHA-256 digests with `hmac.compare_digest`;
       the previous `!=` comparison was not constant-time and has been fixed
 - [x] Append-only JSONL audit log with SHA-256 tamper detection
-- [x] GDPR/CCPA soft delete with audit events
+- [x] Document delete by ID from every store and cache, with audit events
 
 ### API, SDK & CLI
 - [x] FastAPI app: ingest, query, query/stream (#17), documents, tenants, feedback, health

@@ -56,6 +56,7 @@ class DocumentRecord:
         status: DocumentStatus = "indexed",
         failed_steps: Optional[List[str]] = None,
         updated_at: Optional[str] = None,
+        pending_text_hashes: Optional[List[str]] = None,
     ) -> None:
         self.document_id = document_id
         self.tenant_id = tenant_id
@@ -65,6 +66,9 @@ class DocumentRecord:
         self.status: DocumentStatus = status
         self.failed_steps = list(failed_steps or [])
         self.updated_at = updated_at or ingest_timestamp
+        # SHA-256 of chunk texts already removed from the vector store whose cached
+        # embeddings are not yet removed (kept only while a delete is unfinished).
+        self.pending_text_hashes = list(pending_text_hashes or [])
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -76,6 +80,7 @@ class DocumentRecord:
             "status": self.status,
             "failed_steps": self.failed_steps,
             "updated_at": self.updated_at,
+            "pending_text_hashes": self.pending_text_hashes,
         }
 
     @classmethod
@@ -89,6 +94,7 @@ class DocumentRecord:
             status=d.get("status", "indexed"),
             failed_steps=d.get("failed_steps"),
             updated_at=d.get("updated_at"),
+            pending_text_hashes=d.get("pending_text_hashes"),
         )
 
 
@@ -159,17 +165,28 @@ class DocumentVersionManager:
         tenant_id: str,
         status: DocumentStatus,
         failed_steps: Optional[List[str]] = None,
+        pending_text_hashes: Optional[List[str]] = None,
     ) -> DocumentRecord:
-        """Change a document's status; raises KeyError if it is not registered."""
+        """Change a document's status; raises KeyError if it is not registered.
+
+        ``pending_text_hashes`` replaces the stored list when given.
+        """
         record = self.get(document_id, tenant_id)
         if record is None:
             raise KeyError(document_id)
         record.status = status
         record.failed_steps = list(failed_steps or [])
+        if pending_text_hashes is not None:
+            record.pending_text_hashes = list(pending_text_hashes)
         record.updated_at = datetime.now(UTC).isoformat()
         self._registry[self._key(tenant_id, document_id)] = record.to_dict()
         self._save()
         return record
+
+    def forget(self, document_id: str, tenant_id: str) -> None:
+        """Drop a record entirely (only for one created by mistake)."""
+        if self._registry.pop(self._key(tenant_id, document_id), None) is not None:
+            self._save()
 
     def get_all_docs(self, tenant_id: str) -> List[DocumentRecord]:
         """Every document record of one tenant, oldest first."""

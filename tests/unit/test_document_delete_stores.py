@@ -123,15 +123,15 @@ async def test_semantic_cache_purge_raises_when_redis_is_unavailable(monkeypatch
 # ── Embedding cache ───────────────────────────────────────────────────────
 
 
-async def test_embedding_cache_removes_the_vectors_of_the_given_texts():
+async def test_embedding_cache_removes_the_vectors_of_the_given_text_hashes():
     cache = RedisEmbeddingCache("redis://cache:6379/0")
     client = MagicMock()
     client.delete = AsyncMock()
     cache._client = client
 
-    await cache.delete_texts(["Revenue was 42.3M", "Revenue was 42.3M"], "text-embedding-3-small")
-
     digest = hashlib.sha256(b"Revenue was 42.3M").hexdigest()
+    await cache.delete_hashes([digest, digest], "text-embedding-3-small")
+
     client.delete.assert_awaited_once_with(f"embed:text-embedding-3-small:{digest}")
 
 
@@ -140,4 +140,4 @@ async def test_embedding_cache_delete_raises_when_redis_is_unavailable(monkeypat
     monkeypatch.setattr(cache, "_get_client", lambda: None)
 
     with pytest.raises(CacheError, match="not removed"):
-        await cache.delete_texts(["x"], "model")
+        await cache.delete_hashes(["abc"], "model")

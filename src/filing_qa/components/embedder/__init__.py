@@ -59,14 +59,16 @@ class RedisEmbeddingCache:
             pass
         return None
 
-    async def delete_texts(self, texts: List[str], model: str) -> None:
-        """Remove the cached vectors of these texts, or raise (used when deleting a document)."""
+    async def delete_hashes(self, text_hashes: List[str], model: str) -> None:
+        """Remove cached vectors by SHA-256 hex of their texts, or raise.
+
+        Used when deleting a document; hashes rather than texts, so a retried delete
+        can finish after the texts are gone from the vector store.
+        """
         client = self._get_client()
         if client is None:
             raise CacheError("Embedding cache Redis client unavailable; vectors not removed")
-        keys = list(
-            dict.fromkeys(f"embed:{model}:{hashlib.sha256(t.encode()).hexdigest()}" for t in texts)
-        )
+        keys = list(dict.fromkeys(f"embed:{model}:{h}" for h in text_hashes))
         for start in range(0, len(keys), 500):
             await client.delete(*keys[start : start + 500])
 
@@ -99,9 +101,9 @@ class OpenAIEmbedder(BaseEmbedder):
     def name(self) -> str:
         return f"openai/{self._model}"
 
-    async def forget(self, texts: List[str]) -> None:
+    async def forget(self, text_hashes: List[str]) -> None:
         if self._cache is not None:
-            await self._cache.delete_texts(texts, self._model)
+            await self._cache.delete_hashes(text_hashes, self._model)
 
     @property
     def dimension(self) -> int:
@@ -294,9 +296,9 @@ class VoyageEmbedder(BaseEmbedder):
     def name(self) -> str:
         return f"voyage/{self._model}"
 
-    async def forget(self, texts: List[str]) -> None:
+    async def forget(self, text_hashes: List[str]) -> None:
         if self._cache is not None:
-            await self._cache.delete_texts(texts, self._model)
+            await self._cache.delete_hashes(text_hashes, self._model)
 
     @property
     def dimension(self) -> int:
@@ -370,9 +372,9 @@ class CohereEmbedder(BaseEmbedder):
     def name(self) -> str:
         return f"cohere/{self._model}"
 
-    async def forget(self, texts: List[str]) -> None:
+    async def forget(self, text_hashes: List[str]) -> None:
         if self._cache is not None:
-            await self._cache.delete_texts(texts, self._model)
+            await self._cache.delete_hashes(text_hashes, self._model)
 
     @property
     def dimension(self) -> int:

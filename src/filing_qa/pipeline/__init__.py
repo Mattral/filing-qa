@@ -44,6 +44,11 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+async def _forget(embedder: Any, text_hashes: set) -> bool:
+    await embedder.forget(sorted(text_hashes))
+    return True
+
+
 def _document_entries(
     file_paths: List[str], document_ids: Dict[str, str], skipped: List[str]
 ) -> List[Dict[str, Any]]:
@@ -1035,11 +1040,96 @@ class RAGPipeline:
     async def delete_document(
         self, document_id: str, tenant_id: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Mark a document deleted in the registry (its chunks are not removed yet)."""
+        """Hard-delete one document of a tenant from every store that holds it.
+
+        Steps: vector store, keyword index, knowledge graph, the tenant's cached
+        answers (they may quote the document), cached embeddings of its chunks.
+        Status goes ``deleting`` -> ``deleted``, or ``deletion_incomplete`` with the
+        failed steps if any step raised; a retry runs every step again (each is a
+        no-op once done). The registry record and the audit log entry remain; they
+        hold the document ID and file name, no document text.
+        """
         tenant_id = tenant_id or self._config.multi_tenancy_config.default_tenant
-        if self._version_manager.get(document_id, tenant_id) is None:
+        registry = self._version_manager
+        record = registry.get(document_id, tenant_id)
+        if record is None:
+            # Unregistered (e.g. a lost registry): still remove whatever matches.
+            registry.register(document_id, "", tenant_id)
+            record = registry.get(document_id, tenant_id)
+            unregistered = True
+        else:
+            unregistered = False
+        pending = set(record.pending_text_hashes)
+        registry.set_status(document_id, tenant_id, "deleting")
+
+        failed: List[str] = []
+        removed_anything = False
+
+        async def step(name: str, action) -> Any:
+            nonlocal removed_anything
+            try:
+                result = await action()
+            except Exception as exc:
+                failed.append(name)
+                logger.error(
+                    "document_delete_step_failed",
+                    step=name,
+                    document_id=document_id,
+                    tenant_id=tenant_id,
+                    error_type=type(exc).__name__,
+                )
+                return None
+            if result:
+                removed_anything = True
+            return result
+
+        if self._vector_store is not None:
+            texts = await step(
+                "vector_store",
+                lambda: self._vector_store.delete_document(document_id, tenant_id=tenant_id),
+            )
+            if texts:
+                pending |= {hashlib.sha256(t.encode()).hexdigest() for t in texts}
+                # Saved before the cache step, so a retry can still find the vectors.
+                registry.set_status(
+                    document_id, tenant_id, "deleting", pending_text_hashes=sorted(pending)
+                )
+        if self._bm25_index is not None:
+            await step(
+                "keyword_index",
+                lambda: asyncio.to_thread(self._bm25_index.remove_document, document_id, tenant_id),
+            )
+        if self._graph_store is not None:
+            await step(
+                "knowledge_graph",
+                lambda: asyncio.to_thread(
+                    self._graph_store.remove_document, document_id, tenant_id
+                ),
+            )
+        if self._semantic_cache:
+            await step("answer_cache", lambda: self._semantic_cache.purge_tenant(tenant_id))
+        if self._embedder is not None and pending:
+            done = await step("embedding_cache", lambda: _forget(self._embedder, pending))
+            if done:
+                pending = set()
+
+        if unregistered and not removed_anything and not failed:
+            registry.forget(document_id, tenant_id)
             return {"status": "not_found", "document_id": document_id}
-        self._version_manager.set_status(document_id, tenant_id, "deleted")
+        if failed:
+            registry.set_status(
+                document_id,
+                tenant_id,
+                "deletion_incomplete",
+                failed_steps=failed,
+                pending_text_hashes=sorted(pending),
+            )
+            return {
+                "status": "deletion_incomplete",
+                "document_id": document_id,
+                "failed_steps": failed,
+            }
+        registry.set_status(document_id, tenant_id, "deleted", pending_text_hashes=[])
         self._audit.log_deletion(tenant_id, document_id, reason="user_request")
         return {"status": "deleted", "document_id": document_id}
 

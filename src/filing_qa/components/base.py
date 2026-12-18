@@ -150,8 +150,8 @@ class BaseEmbedder(abc.ABC):
 class BaseVectorStore(abc.ABC):
     """Persist and retrieve dense embeddings."""
 
-    async def forget(self, texts: List[str]) -> None:
-        """Remove any cached vectors of these texts (when a document is deleted).
+    async def forget(self, text_hashes: List[str]) -> None:
+        """Remove cached vectors of texts, given as SHA-256 hex (when deleting a document).
 
         Embedders without a cache have nothing to remove.
         """
